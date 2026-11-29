@@ -10,20 +10,6 @@ import kotlin.test.assertTrue
 
 class AcpPlatformCompatibilityTest {
     @Test
-    fun `Claude Code uses its CLI login status method`() {
-        val adapter = AcpAdapterConfig.getAdapterInfo("claude-code")
-
-        assertEquals("claudeCodeCliAuthStatus", adapter.loginStatusMethod)
-    }
-
-    @Test
-    fun `Claude Code login status parser reads logged in state`() {
-        assertEquals(false, parseClaudeCodeLoginStatus("""{"loggedIn":false,"authMethod":"none"}"""))
-        assertEquals(true, parseClaudeCodeLoginStatus("""{"loggedIn":true,"authMethod":"claude.ai"}"""))
-        assertEquals(null, parseClaudeCodeLoginStatus("""{"authMethod":"none"}"""))
-    }
-
-    @Test
     fun `Codex uses its CLI login status method`() {
         val adapter = AcpAdapterConfig.getAdapterInfo("codex")
 
@@ -54,7 +40,6 @@ class AcpPlatformCompatibilityTest {
 
         assertEquals("@moonshot-ai/kimi-code", adapter.distribution.packageName)
         assertEquals(listOf("acp"), adapter.args)
-        assertEquals("acpSessionList", adapter.sessionListMethod)
         assertEquals("acp", adapter.sessionDeleteMethod)
         assertEquals(
             listOf("cmd.exe", "/c", File("C:/agent/node_modules/.bin/kimi.cmd").absolutePath, "acp"),
@@ -70,7 +55,6 @@ class AcpPlatformCompatibilityTest {
         assertEquals("@xai-official/grok", adapter.distribution.packageName)
         assertEquals("1.0.4", adapter.distribution.minimumVersion)
         assertEquals(listOf("--no-auto-update", "agent", "stdio"), adapter.args)
-        assertEquals("grokCliSessions", adapter.sessionListMethod)
         assertEquals("grokCliSessionDelete", adapter.sessionDeleteMethod)
         assertEquals("acp", adapter.loginMethod)
         assertEquals("cli", adapter.logoutMethod)

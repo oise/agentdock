@@ -1,18 +1,20 @@
 package agentdock.acp
 
+import com.agentclientprotocol.rpc.MethodName
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlin.time.Duration.Companion.seconds
 
 internal object AcpLoginStatus {
-    private const val ANTIGRAVITY_METHOD = "antigravityAuthFile"
-    private const val CLAUDE_CODE_METHOD = "claudeCodeCliAuthStatus"
+    private const val ACP_METHOD = "acp"
+    private const val ANTIGRAVITY_METHOD = "antigravityCliModels"
     private const val CODEX_METHOD = "codexCliLoginStatus"
     private const val CURSOR_METHOD = "cursorCliStatus"
     private const val COPILOT_RPC_METHOD = "copilotRpcAuthStatus"
@@ -20,9 +22,17 @@ internal object AcpLoginStatus {
     private const val QODER_METHOD = "qoderCliStatus"
     private const val STATUS_TIMEOUT_SECONDS = 10L
 
-    fun resolve(adapterInfo: AcpAdapterConfig.AdapterInfo): Boolean? = when (adapterInfo.loginStatusMethod) {
-        ANTIGRAVITY_METHOD -> resolveAntigravity()
-        CLAUDE_CODE_METHOD -> resolveClaudeCode(adapterInfo)
+    /** Whether [resolve] can tell the status; null until an ACP agent's process has reported its capabilities. */
+    fun isSupported(adapterInfo: AcpAdapterConfig.AdapterInfo, service: AcpClientService): Boolean? =
+        if (adapterInfo.loginStatusMethod == ACP_METHOD) service.authStatusAvailability[adapterInfo.id] else true
+
+    /** Blocks for the non-ACP methods; call from an IO context. */
+    suspend fun resolve(
+        adapterInfo: AcpAdapterConfig.AdapterInfo,
+        service: AcpClientService
+    ): Boolean? = when (adapterInfo.loginStatusMethod) {
+        ACP_METHOD -> if (isSupported(adapterInfo, service) == false) null else resolveAcp(adapterInfo.id, service)
+        ANTIGRAVITY_METHOD -> runCliStatusCommand(adapterInfo, listOf("models"))?.let(::parseAntigravityLoginStatus)
         CODEX_METHOD -> resolveCodex(adapterInfo)
         CURSOR_METHOD -> resolveCursor(adapterInfo)
         COPILOT_RPC_METHOD -> AcpCopilotAuthenticationRpc.fetchLoginStatus(adapterInfo.id)
@@ -31,17 +41,20 @@ internal object AcpLoginStatus {
         else -> null
     }
 
-    private fun resolveClaudeCode(adapterInfo: AcpAdapterConfig.AdapterInfo): Boolean? {
-        val adapterRoot = AcpAdapterPaths.getDownloadPath(adapterInfo.id)
-        val command = buildAdapterLaunchCommand(
-            adapterRootPath = adapterRoot,
-            adapterInfo = adapterInfo.copy(args = emptyList())
-        ) + listOf("--cli", "auth", "status")
-        val result = runCatching {
-            AcpExecutionMode.runCommand(command = command, timeout = STATUS_TIMEOUT_SECONDS.seconds)
-        }.getOrNull() ?: return null
-        return parseClaudeCodeLoginStatus(result.stdout)
-            ?: parseClaudeCodeLoginStatus(result.stderr)
+    /**
+     * Sends the draft-RFD `auth/status` request raw: Kotlin SDK 0.34.0 models an older response
+     * shape (`authenticated`) than adapters send (`state`).
+     */
+    private suspend fun resolveAcp(adapterId: String, service: AcpClientService): Boolean? = try {
+        val protocol = AcpAuthenticationService.initializedProcess(adapterId, service).protocol
+            .takeIf { service.authStatusAvailability[adapterId] == true }
+        withTimeoutOrNull(STATUS_TIMEOUT_SECONDS.seconds) {
+            protocol?.sendRequestRaw(MethodName("auth/status"), JsonObject(emptyMap()))
+        }?.let(::parseAcpLoginStatus)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        null
     }
 
     private fun resolveCodex(adapterInfo: AcpAdapterConfig.AdapterInfo): Boolean? =
@@ -49,13 +62,6 @@ internal object AcpLoginStatus {
 
     private fun resolveCursor(adapterInfo: AcpAdapterConfig.AdapterInfo): Boolean? =
         runCliStatusCommand(adapterInfo, listOf("status"))?.let(::parseCursorLoginStatus)
-
-    private fun resolveAntigravity(): Boolean? {
-        val authFile = File(System.getProperty("user.home"), ".gemini/antigravity-acp/acp_token.json")
-        if (!authFile.isFile) return false
-        val content = runCatching { authFile.readText() }.getOrNull() ?: return null
-        return parseAntigravityLoginStatus(content)
-    }
 
     private fun resolveGrokBuild(): Boolean? {
         val authFile = File(System.getProperty("user.home"), ".grok/auth.json")
@@ -70,33 +76,24 @@ internal object AcpLoginStatus {
     private fun runCliStatusCommand(
         adapterInfo: AcpAdapterConfig.AdapterInfo,
         args: List<String>
-    ): String? {
-        val (_, commandParts) = buildAdapterCliCommandParts(
-            adapterId = adapterInfo.id,
-            extraArgs = args
-        ) ?: return null
-        val result = runCatching {
-            AcpExecutionMode.runCommand(
-                command = wrapWindowsBatchCommand(commandParts),
-                timeout = STATUS_TIMEOUT_SECONDS.seconds
-            )
-        }.getOrNull() ?: return null
-        return result.stdout + "\n" + result.stderr
+    ): String? = runAdapterCliCommand(adapterInfo.id, args, STATUS_TIMEOUT_SECONDS.seconds)
+        ?.let { it.stdout + "\n" + it.stderr }
+}
+
+/** `agy models` lists one model per line as `id<TAB>name`, or asks to sign in; anything else, such as a network error, is unknown. */
+internal fun parseAntigravityLoginStatus(output: String): Boolean? = when {
+    output.contains("Please sign in", ignoreCase = true) -> false
+    output.lineSequence().any { it.trim().contains('\t') } -> true
+    else -> null
+}
+
+/** `auth/status` answers `authenticated`, `unauthenticated`, or `unknown`, which is no result. */
+internal fun parseAcpLoginStatus(response: JsonElement): Boolean? =
+    when (((response as? JsonObject)?.get("state") as? JsonPrimitive)?.contentOrNull) {
+        "authenticated" -> true
+        "unauthenticated" -> false
+        else -> null
     }
-}
-
-internal fun parseClaudeCodeLoginStatus(output: String): Boolean? {
-    val jsonStart = output.indexOf('{')
-    val jsonEnd = output.lastIndexOf('}')
-    if (jsonStart !in 0..jsonEnd) return null
-
-    return runCatching {
-        Json.parseToJsonElement(output.substring(jsonStart, jsonEnd + 1))
-            .jsonObject["loggedIn"]
-            ?.jsonPrimitive
-            ?.booleanOrNull
-    }.getOrNull()
-}
 
 internal fun parseCodexLoginStatus(output: String): Boolean? {
     val lines = output.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
@@ -112,13 +109,6 @@ internal fun parseCursorLoginStatus(output: String): Boolean =
 
 internal fun parseQoderLoginStatus(output: String): Boolean =
     !output.contains("Account: Not logged in", ignoreCase = true)
-
-internal fun parseAntigravityLoginStatus(content: String): Boolean? = runCatching {
-    Json.parseToJsonElement(content).jsonObject["refresh_token"]
-        ?.jsonPrimitive
-        ?.contentOrNull
-        ?.isNotBlank() == true
-}.getOrNull()
 
 internal fun parseGrokBuildLoginStatus(content: String): Boolean? = runCatching {
     Json.parseToJsonElement(content).jsonObject.values.any { authEntry ->

@@ -13,6 +13,14 @@ export function getUsageSeverity(value: number | null | undefined): UsageSeverit
   return 'ok';
 }
 
+/** The text color showing the usage: its kind's color until it nears the limit. */
+export function usageColorClassName(percent: number | null | undefined, kind: 'quota' | 'context'): string {
+  const severity = getUsageSeverity(percent);
+  if (severity === 'critical') return 'text-error';
+  if (severity === 'warning') return 'text-warning';
+  return kind === 'context' ? 'text-context' : 'text-link';
+}
+
 export function formatUsagePercent(value: number | null | undefined, digits = 0): string {
   const percent = clampPercent(value);
   if (percent === null) return 'N/A';

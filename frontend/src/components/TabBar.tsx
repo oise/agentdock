@@ -52,6 +52,7 @@ export interface TabBarProps {
   onOpenSettings: (section: SettingsSectionType) => void;
   sidebarPosition?: GlobalSettings['sidebarPosition'];
   onUseSidebar?: () => void;
+  onShowDetails?: () => void;
 }
 
 export default function TabBar({
@@ -74,6 +75,7 @@ export default function TabBar({
   onOpenLastSettings,
   sidebarPosition = 'left',
   onUseSidebar,
+  onShowDetails,
 }: TabBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [tabFocusedControl, setTabFocusedControl] = useState<'new' | 'menu' | null>(null);
@@ -238,6 +240,8 @@ export default function TabBar({
               onCloseMenu={() => setMenuOpen(false)}
               onOpenHistory={onOpenHistory}
               onOpenLastSettings={onOpenLastSettings}
+              onShowDetails={onShowDetails}
+              detailsPosition={sidebarPosition === 'left' ? 'right' : 'left'}
             />
           )}
         </div>

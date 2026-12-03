@@ -40,6 +40,7 @@ export default {
         success: '#57965c',
         error: '#db5c5c',
         warning: '#ba9752',
+        context: '#428876',
         link: 'var(--ide-Hyperlink-linkColor)',
         added: {
           DEFAULT: '#368e59',

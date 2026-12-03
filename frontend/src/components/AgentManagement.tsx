@@ -86,7 +86,7 @@ const linkButtonFocusClassName = [
 
 function UsageSection({ children }: { children: React.ReactNode }) {
   return (
-    <div className="-mt-[0.375rem] flex flex-wrap gap-x-4 gap-y-1 text-ide-small">{children}</div>
+    <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-ide-small">{children}</div>
   );
 }
 

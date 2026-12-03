@@ -109,7 +109,7 @@ export function OpenChatList({
 
   return (
     <div className={sidebar ? undefined : 'mb-1'}>
-      <div className="flex min-h-7 items-center pl-3.5 pr-3 text-ide-small text-[var(--ide-Label-disabledForeground)]">
+      <div className="flex min-h-7 items-center pl-3.5 pr-3 text-ide-small text-foreground-secondary">
         <span className="min-w-0 flex-1 truncate">{heading}</span>
         {openCount > 0 ? (
           <Tooltip variant="minimal" placement="bottom" content="Close all">

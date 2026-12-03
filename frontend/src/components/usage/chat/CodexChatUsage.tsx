@@ -3,7 +3,7 @@ import { UsageIcon } from './UsageIcon';
 import { CodexUsage } from '../CodexUsage';
 import { hasDisplayableQuotaResetAfterSeconds } from '../shared/formatResetAt';
 
-export function CodexChatUsage() {
+export function CodexChatUsage({ detailed }: { detailed?: boolean }) {
   const data = useAdapterUsage('codex');
 
   let hasData = false;
@@ -44,7 +44,7 @@ export function CodexChatUsage() {
   if (!hasData) return null;
 
   return (
-    <UsageIcon percent={displayPercent}>
+    <UsageIcon percent={displayPercent} detailed={detailed}>
       <CodexUsage stacked />
     </UsageIcon>
   );

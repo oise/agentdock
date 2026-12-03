@@ -3,7 +3,7 @@ import { UsageIcon } from './UsageIcon';
 import { ClaudeUsage } from '../ClaudeUsage';
 import { hasDisplayableQuotaReset } from '../shared/formatResetAt';
 
-export function ClaudeChatUsage() {
+export function ClaudeChatUsage({ detailed }: { detailed?: boolean }) {
   const data = useAdapterUsage('claude-code');
 
   let hasData = false;
@@ -38,7 +38,7 @@ export function ClaudeChatUsage() {
   if (!hasData) return null;
 
   return (
-    <UsageIcon percent={displayPct}>
+    <UsageIcon percent={displayPct} detailed={detailed}>
       <ClaudeUsage stacked />
     </UsageIcon>
   );

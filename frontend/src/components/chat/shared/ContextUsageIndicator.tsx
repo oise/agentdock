@@ -1,8 +1,12 @@
 import { Tooltip } from './Tooltip';
+import { UsageMetricRow } from '../../usage/shared/UsageMetricRow';
+import { UsageRing } from '../../usage/shared/UsageRing';
 
 interface ContextUsageIndicatorProps {
   used?: number;
   size?: number;
+  /** Shows the details without the indicator. */
+  detailed?: boolean;
 }
 
 function formatCompactTokens(value?: number): string {
@@ -13,36 +17,25 @@ function formatCompactTokens(value?: number): string {
   return `${parseFloat((value / 1000000).toFixed(1))}m`;
 }
 
-export function ContextUsageIndicator({ used, size }: ContextUsageIndicatorProps) {
+export function ContextUsageIndicator({ used, size, detailed }: ContextUsageIndicatorProps) {
   if (used === undefined || size === undefined || size <= 0) return null;
 
-  const percent = (used / size) * 100;
-  const percentUsed = Math.max(0, Math.min(100, Math.round(percent)));
-  const percentLeft = Math.max(0, 100 - percentUsed);
-  
-  const r = 5.5;
-  const circumference = 2 * Math.PI * r;
-  const strokeDashoffset = circumference - (percent / 100) * circumference;
-
-  const usedFormatted = formatCompactTokens(used);
-  const sizeFormatted = formatCompactTokens(size);
+  const percentUsed = Math.max(0, Math.min(100, Math.round((used / size) * 100)));
+  const details = (
+    <UsageMetricRow
+      label="Context window"
+      percent={percentUsed}
+      meta={`${formatCompactTokens(used)} / ${formatCompactTokens(size)} tokens`}
+      kind="context"
+    />
+  );
+  if (detailed) return details;
 
   return (
     <div className="min-w-0 flex-1 max-w-max">
       <Tooltip
         className="h-full"
-        content={
-          <div className="text-left text-ide-small">
-            <div className="text-foreground-secondary mb-2">Context window</div>
-            <div>
-              {percentUsed}% used <span className="text-foreground-secondary">({percentLeft}% left)</span>
-            </div>
-            <div>
-              <span>{usedFormatted} / {sizeFormatted}</span>{' '}
-              <span className="text-foreground-secondary">tokens used</span>
-            </div>
-          </div>
-        }
+        content={<div className="w-56 pt-1">{details}</div>}
       >
         <button
           aria-label={`Context window: ${percentUsed}% used`}
@@ -50,20 +43,7 @@ export function ContextUsageIndicator({ used, size }: ContextUsageIndicatorProps
           hover:text-foreground cursor-default transition-colors outline-none rounded hover:bg-hover
           text-ide-small group focus-visible:bg-hover focus-visible:text-foreground">
           <div className="flex min-w-0 items-center">
-            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 14 14" className="shrink-0 rotate-[-90deg]">
-              <circle cx="7" cy="7" r={r} fill="none" stroke="currentColor" strokeWidth="2.5" className="opacity-20" />
-              <circle
-                cx="7"
-                cy="7"
-                r={r}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeDasharray={circumference}
-                strokeDashoffset={strokeDashoffset}
-                strokeLinecap="round"
-              />
-            </svg>
+            <UsageRing percent={percentUsed} kind="context" />
             <span className="ml-1 min-w-0 truncate chat-max-600:hidden">{percentUsed}%</span>
             <span className="invisible w-0" aria-hidden="true">&nbsp;</span>
           </div>

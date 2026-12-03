@@ -1,5 +1,5 @@
 import { useAdapterUsage } from '../../hooks/useAdapterUsage';
-import { UsageMetricRow } from './shared/UsageMetricRow';
+import { UsageMetricRow, usageRowsClassName } from './shared/UsageMetricRow';
 import { clampPercent, formatUsagePercent } from './shared/quotaVisuals';
 import { formatResetAt, hasDisplayableQuotaReset } from './shared/formatResetAt';
 
@@ -56,18 +56,15 @@ export function ClaudeUsage({ stacked = false }: { stacked?: boolean }) {
     const url = usage.authType === 'api_key' ? 'https://platform.claude.com/settings/billing' : 'https://claude.ai/settings/usage';
     return (
       <div className="text-foreground-secondary">
-        Usage quotas: <button type="button" onClick={() => window.__openUrl?.(url)} className={usageLinkClassName}>{url}</button>
+        Usage limits: <button type="button" onClick={() => window.__openUrl?.(url)} className={usageLinkClassName}>{url}</button>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-y-2">
-      <span className="whitespace-nowrap text-foreground-secondary">Usage quotas</span>
-      <div className={stacked ? 'flex flex-col gap-y-1.5' : 'flex flex-wrap gap-x-8 gap-y-1.5'}>
-        {fiveHour && <WindowLine label="5 hour limit" window={fiveHour} />}
-        {sevenDay && <WindowLine label="7 day limit" window={sevenDay} />}
-      </div>
+    <div className={usageRowsClassName(stacked)}>
+      {fiveHour && <WindowLine label="5 hour usage limit" window={fiveHour} />}
+      {sevenDay && <WindowLine label="7 day usage limit" window={sevenDay} />}
     </div>
   );
 }

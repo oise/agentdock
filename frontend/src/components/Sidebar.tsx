@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { History, House, Settings } from 'lucide-react';
 import { isAgentRunnable } from '../types/chat';
 import type { GlobalSettings } from '../types/chat';
@@ -17,46 +17,37 @@ import { rowButtonClassName, sidebarRowClassName } from './tabbar/rows';
 import { NewChatSplitButton } from './tabbar/NewChatSplitButton';
 import { OpenChatList } from './tabbar/OpenChatList';
 
-type SidebarProps = Omit<TabBarProps, 'isIslandsTheme' | 'onUseSidebar' | 'sidebarPosition'> & {
+interface SidebarFrameProps {
   position: GlobalSettings['sidebarPosition'];
+  /** Names the sidebar in the labels of its buttons. */
+  name: string;
   hidden: boolean;
   animateVisibility: boolean;
+  /** Laid over the content instead of beside it. */
   overlay: boolean;
   preferredWidth: number;
   viewportWidth: number;
-  newTabAgentId?: string;
   onWidthChange: (width: number) => void;
   onHide: () => void;
-  onShowHome: () => void;
-  onUseTabBar: () => void;
-  openInEditor: boolean;
-  onToggleOpenInEditor: () => void;
-  browserAccessEnabled: boolean;
-  onTogglePosition: () => void;
-};
+  /** The top row after the hide button, which sits at the outer edge. */
+  header?: ReactNode;
+  children?: ReactNode;
+}
 
-export function Sidebar({
+/** A resizable sidebar that hides by sliding out at its edge, beside the content or laid over it. */
+export function SidebarFrame({
   position,
+  name,
   hidden,
   animateVisibility,
   overlay,
   preferredWidth,
   viewportWidth,
-  newTabAgentId,
   onWidthChange,
   onHide,
-  onShowHome,
-  onUseTabBar,
-  openInEditor,
-  onToggleOpenInEditor,
-  browserAccessEnabled,
-  onTogglePosition,
-  onNewTab,
-  onNewTabWithAgent,
-  noRunnableAgents,
-  ...navigationProps
-}: SidebarProps) {
-  const { agents } = navigationProps;
+  header,
+  children,
+}: SidebarFrameProps) {
   const containerRef = useRef<HTMLElement>(null);
   const stopResizingRef = useRef<(() => void) | null>(null);
   const [isResizing, setIsResizing] = useState(false);
@@ -132,78 +123,15 @@ export function Sidebar({
             : `right-0 border-l border-border ${hidden ? 'translate-x-full' : 'translate-x-0'}`
         }`}
       >
-        <div className="flex shrink-0 flex-col gap-1 px-2 pb-2 text-ide-small">
-          {/* Hide sits at the outer edge, where Show appears once the sidebar is hidden. */}
-          <div className={`flex h-10 items-center touch:h-12 touch:gap-2 ${position === 'right' ? 'flex-row-reverse' : ''}`}>
-            <SidebarVisibilityButton position={position} hidden={false} onClick={onHide} />
-            <OpenInBrowserButton browserAccessEnabled={browserAccessEnabled} />
-            <SidebarLayoutMenu
-              position={position}
-              onTogglePosition={onTogglePosition}
-              onUseTabBar={onUseTabBar}
-              openInEditor={openInEditor}
-              onToggleOpenInEditor={onToggleOpenInEditor}
-            />
-            {/* At the inner edge, next to the content it shows. */}
-            <Tooltip variant="minimal" placement="bottom" content="Home" className={position === 'left' ? 'ml-auto' : 'mr-auto'}>
-              <button
-                type="button"
-                onClick={onShowHome}
-                className={`${iconButtonClassName} ${touchIconButtonClassName}`}
-                aria-label="Home"
-              >
-                <House size={16} aria-hidden="true" />
-              </button>
-            </Tooltip>
-          </div>
-          {!noRunnableAgents ? (
-            <NewChatSplitButton
-              agents={agents}
-              runnableAgents={agents.filter(isAgentRunnable)}
-              defaultAgentId={newTabAgentId}
-              onNewTab={onNewTab}
-              onNewTabWithAgent={onNewTabWithAgent}
-            />
-          ) : null}
-          <div className={`${sidebarRowClassName(false)} h-8`}>
-            <button
-              type="button"
-              data-section-opener
-              onClick={navigationProps.onOpenHistory}
-              className={rowButtonClassName}
-            >
-              <History size={14} aria-hidden="true" className="shrink-0" />
-              <span className="truncate">Chat History</span>
-            </button>
-          </div>
+        {/* Hide sits at the outer edge, where Show appears once the sidebar is hidden. */}
+        <div className={`flex h-10 shrink-0 items-center px-2 text-ide-small touch:h-12 touch:gap-2 ${position === 'right' ? 'flex-row-reverse' : ''}`}>
+          <SidebarVisibilityButton position={position} name={name} hidden={false} onClick={onHide} />
+          {header}
         </div>
-        <nav
-          aria-label="Open chats"
-          className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pt-1.5 text-ide-small"
-        >
-          <OpenChatList
-            {...navigationProps}
-            tabUi={navigationProps.tabUi ?? {}}
-          />
-        </nav>
-        {/* Opens the section popup at the last section opened other than the history. */}
-        <div className="shrink-0 px-2 pb-2 text-ide-small">
-          <div className="mb-1.5 mt-1 border-t border-border" />
-          <div className={`${sidebarRowClassName(false)} h-8`}>
-            <button
-              type="button"
-              data-section-opener
-              onClick={navigationProps.onOpenLastSettings}
-              className={rowButtonClassName}
-            >
-              <Settings size={14} aria-hidden="true" className="shrink-0" />
-              <span className="truncate">Settings</span>
-            </button>
-          </div>
-        </div>
+        {children}
         <div
           role="separator"
-          aria-label="Resize sidebar"
+          aria-label={`Resize ${name}`}
           aria-orientation="vertical"
           onPointerDown={startResizing}
           className={`group absolute inset-y-0 z-20 w-4 cursor-col-resize touch-none select-none ${hidden ? 'hidden' : ''} ${
@@ -221,5 +149,122 @@ export function Sidebar({
         </div>
       </div>
     </aside>
+  );
+}
+
+type SidebarProps = Omit<TabBarProps, 'isIslandsTheme' | 'onUseSidebar' | 'sidebarPosition'>
+  & Omit<SidebarFrameProps, 'name' | 'header' | 'children'> & {
+  newTabAgentId?: string;
+  onShowHome: () => void;
+  onUseTabBar: () => void;
+  openInEditor: boolean;
+  onToggleOpenInEditor: () => void;
+  browserAccessEnabled: boolean;
+  onTogglePosition: () => void;
+};
+
+export function Sidebar({
+  position,
+  hidden,
+  animateVisibility,
+  overlay,
+  preferredWidth,
+  viewportWidth,
+  newTabAgentId,
+  onWidthChange,
+  onHide,
+  onShowHome,
+  onUseTabBar,
+  openInEditor,
+  onToggleOpenInEditor,
+  browserAccessEnabled,
+  onTogglePosition,
+  onNewTab,
+  onNewTabWithAgent,
+  noRunnableAgents,
+  ...navigationProps
+}: SidebarProps) {
+  const { agents } = navigationProps;
+
+  return (
+    <SidebarFrame
+      position={position}
+      name="sidebar"
+      hidden={hidden}
+      animateVisibility={animateVisibility}
+      overlay={overlay}
+      preferredWidth={preferredWidth}
+      viewportWidth={viewportWidth}
+      onWidthChange={onWidthChange}
+      onHide={onHide}
+      header={<>
+        <OpenInBrowserButton browserAccessEnabled={browserAccessEnabled} />
+        <SidebarLayoutMenu
+          position={position}
+          onTogglePosition={onTogglePosition}
+          onUseTabBar={onUseTabBar}
+          openInEditor={openInEditor}
+          onToggleOpenInEditor={onToggleOpenInEditor}
+        />
+        {/* At the inner edge, next to the content it shows. */}
+        <Tooltip variant="minimal" placement="bottom" content="Home" className={position === 'left' ? 'ml-auto' : 'mr-auto'}>
+          <button
+            type="button"
+            onClick={onShowHome}
+            className={`${iconButtonClassName} ${touchIconButtonClassName}`}
+            aria-label="Home"
+          >
+            <House size={16} aria-hidden="true" />
+          </button>
+        </Tooltip>
+      </>}
+    >
+      <div className="flex shrink-0 flex-col gap-1 px-2 pb-2 pt-1 text-ide-small">
+        {!noRunnableAgents ? (
+          <NewChatSplitButton
+            agents={agents}
+            runnableAgents={agents.filter(isAgentRunnable)}
+            defaultAgentId={newTabAgentId}
+            onNewTab={onNewTab}
+            onNewTabWithAgent={onNewTabWithAgent}
+          />
+        ) : null}
+        <div className={`${sidebarRowClassName(false)} h-8`}>
+          <button
+            type="button"
+            data-section-opener
+            onClick={navigationProps.onOpenHistory}
+            className={rowButtonClassName}
+          >
+            <History size={14} aria-hidden="true" className="shrink-0" />
+            <span className="truncate">Chat History</span>
+          </button>
+        </div>
+      </div>
+      <nav
+        aria-label="Open chats"
+        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pt-1.5 text-ide-small"
+      >
+        <OpenChatList
+          {...navigationProps}
+          tabUi={navigationProps.tabUi ?? {}}
+        />
+      </nav>
+      {/* Opens the section popup at the last section opened other than the history. */}
+      <div className="shrink-0 px-2 pb-2 text-ide-small">
+        <div className="mb-1.5 mt-1 border-t border-border" />
+        <div className={`${sidebarRowClassName(false)} h-8`}>
+          <button
+            type="button"
+            data-section-opener
+            onClick={navigationProps.onOpenLastSettings}
+            className={rowButtonClassName}
+          >
+            <Settings size={14} aria-hidden="true" className="shrink-0" />
+            <span className="truncate">Settings</span>
+          </button>
+        </div>
+      </div>
+    </SidebarFrame>
   );
 }

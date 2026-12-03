@@ -25,6 +25,8 @@ export const touchIconButtonClassName = 'touch:h-9 touch:w-9 touch:[&>svg]:h-5 t
 
 interface SidebarVisibilityButtonProps {
   position: GlobalSettings['sidebarPosition'];
+  /** Names the sidebar in the label. */
+  name: string;
   hidden: boolean;
   onClick: () => void;
 }
@@ -33,8 +35,8 @@ interface SidebarVisibilityButtonProps {
  * Shown: sits in the sidebar's top row (`h-10`, on touch screens `h-12`, `px-2`). The edge margin puts the 16px icon 1rem from the sidebar
  * edge, in line with the icons below it. Hidden: floats at the same spot, so the toggle stays under the pointer.
  */
-export function SidebarVisibilityButton({ position, hidden, onClick }: SidebarVisibilityButtonProps) {
-  const label = hidden ? 'Show sidebar' : 'Hide sidebar';
+export function SidebarVisibilityButton({ position, name, hidden, onClick }: SidebarVisibilityButtonProps) {
+  const label = `${hidden ? 'Show' : 'Hide'} ${name}`;
   const icon = position === 'left'
     ? hidden ? <PanelLeftOpen size={16} aria-hidden="true" /> : <PanelLeftClose size={16} aria-hidden="true" />
     : hidden ? <PanelRightOpen size={16} aria-hidden="true" /> : <PanelRightClose size={16} aria-hidden="true" />;

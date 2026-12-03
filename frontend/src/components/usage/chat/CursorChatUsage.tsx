@@ -7,7 +7,7 @@ function usesCursorModelsQuota(modelId?: string): boolean {
   return normalized === 'default' || normalized.includes('composer') || normalized.includes('grok');
 }
 
-export function CursorChatUsage({ modelId }: { modelId?: string }) {
+export function CursorChatUsage({ modelId, detailed }: { modelId?: string; detailed?: boolean }) {
   const data = useAdapterUsage('cursor-cli');
   const usage = parseCursorUsage(data);
   if (!usage || usage.isUnlimited) return null;
@@ -17,7 +17,7 @@ export function CursorChatUsage({ modelId }: { modelId?: string }) {
   if (percent === null) return null;
 
   return (
-    <UsageIcon percent={percent}>
+    <UsageIcon percent={percent} detailed={detailed}>
       <CursorUsage stacked />
     </UsageIcon>
   );

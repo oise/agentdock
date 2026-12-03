@@ -1,5 +1,5 @@
 import { useAdapterUsage } from '../../hooks/useAdapterUsage';
-import { UsageMetricRow } from './shared/UsageMetricRow';
+import { UsageMetricRow, usageRowsClassName } from './shared/UsageMetricRow';
 import { clampPercent } from './shared/quotaVisuals';
 import { formatResetAt, hasDisplayableQuotaReset } from './shared/formatResetAt';
 
@@ -39,7 +39,7 @@ function formatQuotaAmount(value: number): string {
   return new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
 }
 
-export function CopilotUsage() {
+export function CopilotUsage({ stacked = false }: { stacked?: boolean }) {
   const data = useAdapterUsage(AGENT_ID);
   const usage = parseCopilotUsage(data);
   if (!usage) return null;
@@ -47,7 +47,7 @@ export function CopilotUsage() {
   if (!quota) {
     return (
       <div className="text-foreground-secondary">
-        Usage quotas: <button type="button" onClick={() => window.__openUrl?.(BILLING_URL)} className={usageLinkClassName}>{BILLING_URL}</button>
+        Usage limits: <button type="button" onClick={() => window.__openUrl?.(BILLING_URL)} className={usageLinkClassName}>{BILLING_URL}</button>
       </div>
     );
   }
@@ -63,10 +63,9 @@ export function CopilotUsage() {
       : 'N/A';
 
   return (
-    <div className="flex flex-col gap-y-2">
-      <span className="whitespace-nowrap text-foreground-secondary">Usage quotas</span>
+    <div className={usageRowsClassName(stacked)}>
       <UsageMetricRow
-        label="Plan"
+        label="Plan usage limit"
         percent={percentUsed}
         valueLabel={valueLabel}
         meta={resetLabel ? `Resets: ${resetLabel}` : undefined}

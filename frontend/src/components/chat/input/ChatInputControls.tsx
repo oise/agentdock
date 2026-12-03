@@ -1,4 +1,4 @@
-import { ReactNode, RefObject, useEffect, useState } from 'react';
+import { ReactNode, RefObject, useContext, useEffect, useState } from 'react';
 import {
   AlarmClockOff,
   CornerDownLeft,
@@ -18,10 +18,8 @@ import {
 import { ApprovalMode, ConfigOption, DropdownOption } from '../../../types/chat';
 import { SlashCommandItem } from './slashCommands';
 import ChatDropdown from '../ChatDropdown';
-import { ChatUsageIndicator } from '../../usage/chat/ChatUsageIndicator';
-import { ContextUsageIndicator } from '../shared/ContextUsageIndicator';
+import { DetailsSidebarContext, SessionUsage } from '../SessionDetails';
 import { Tooltip } from '../shared/Tooltip';
-import { AdapterUsageLifecycleProvider } from '../../../hooks/useAdapterUsage';
 import { findReasoningEffortOption } from '../../../utils/configOptions';
 import { ACPBridge } from '../../../utils/bridge';
 
@@ -101,6 +99,7 @@ export function ChatInputControls({
   hasAttachments = false,
 }: ChatInputControlsProps) {
   const hasInput = !!inputValue.trim() || hasAttachments;
+  const details = useContext(DetailsSidebarContext);
   const [rememberModelAndEffort, setRememberModelAndEffort] = useState(
     () => ACPBridge.getGlobalSettingsSnapshot()?.settings?.rememberModelAndEffort ?? false
   );
@@ -328,13 +327,16 @@ export function ChatInputControls({
       </div>
 
       <div className="ml-auto flex shrink-0 items-stretch">
-        {selectedAgentId && (
-          <AdapterUsageLifecycleProvider value={{ mode: 'chat', enabled: isActive, isSending }}>
-            <ChatUsageIndicator agentId={selectedAgentId} modelId={selectedModelId} />
-          </AdapterUsageLifecycleProvider>
+        {(!details || details.hidden) && (
+          <SessionUsage
+            agentId={selectedAgentId}
+            modelId={selectedModelId}
+            isActive={isActive}
+            isSending={isSending}
+            contextTokensUsed={contextTokensUsed}
+            contextWindowSize={contextWindowSize}
+          />
         )}
-
-        <ContextUsageIndicator used={contextTokensUsed} size={contextWindowSize} />
 
         {voiceInputButton}
 

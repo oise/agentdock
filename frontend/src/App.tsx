@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import TabBar, { TabBarProps } from './components/TabBar';
-import { Sidebar } from './components/Sidebar';
+import { Sidebar, SidebarFrame } from './components/Sidebar';
 import { AppTabContent } from './components/AppTabContent';
 import { AppSectionContent } from './components/AppSectionContent';
 import { EmptyStateView } from './components/EmptyStateView';
@@ -9,6 +9,7 @@ import { SectionPopup } from './components/SectionPopup';
 import { getNavigationActions } from './components/tabbar/NavigationActions';
 import { useHistoryGroupNav } from './components/history/useHistoryGroupNav';
 import ConfirmationModal from './components/ConfirmationModal';
+import { DetailsSidebarContext } from './components/chat/SessionDetails';
 import { StartupPlaceholder } from './components/StartupPlaceholder';
 import { useAppController } from './hooks/app/useAppController';
 import { useAppLayout } from './hooks/app/useAppLayout';
@@ -21,6 +22,7 @@ import type { GlobalSettings } from './types/chat';
 const SIDEBAR_ANIMATION_MS = 200;
 const WIDE_CONTENT_MIN_WIDTH_PX = 720;
 const SETTINGS_RETRY_MS = 2000;
+const DETAILS_SHOWN_KEY = 'agent-dock.details-shown';
 
 function App() {
   const { isWide, isIslandsTheme, viewportWidth } = useAppLayout();
@@ -48,29 +50,52 @@ function App() {
   const [settingsLoaded, setSettingsLoaded] = useState(() => ACPBridge.getGlobalSettingsSnapshot() !== undefined);
   const [sidebarWidth, setSidebarWidth] = useState(240);
   const [sidebarHidden, setSidebarHidden] = useState(false);
-  const [sidebarVisibilityAnimating, setSidebarVisibilityAnimating] = useState(false);
-  const sidebarAnimationTimerRef = useRef<number>();
+  const detailsPosition = sidebarPosition === 'left' ? 'right' : 'left';
+  const [detailsWidth, setDetailsWidth] = useState(280);
+  const [detailsHidden, setDetailsHidden] = useState(false);
+  const [detailsElement, setDetailsElement] = useState<HTMLElement | null>(null);
+  const details = useMemo(
+    () => detailsElement ? { element: detailsElement, hidden: detailsHidden } : null,
+    [detailsElement, detailsHidden]
+  );
+  const [visibilityAnimating, setVisibilityAnimating] = useState(false);
+  const visibilityAnimationTimerRef = useRef<number>();
 
-  const setSidebarVisibility = (hidden: boolean) => {
-    window.clearTimeout(sidebarAnimationTimerRef.current);
-    setSidebarVisibilityAnimating(true);
-    setSidebarHidden(hidden);
-    sidebarAnimationTimerRef.current = window.setTimeout(
-      () => setSidebarVisibilityAnimating(false),
+  const animateVisibilityChange = () => {
+    window.clearTimeout(visibilityAnimationTimerRef.current);
+    setVisibilityAnimating(true);
+    visibilityAnimationTimerRef.current = window.setTimeout(
+      () => setVisibilityAnimating(false),
       SIDEBAR_ANIMATION_MS
     );
   };
 
-  useEffect(() => () => window.clearTimeout(sidebarAnimationTimerRef.current), []);
+  const setSidebarVisibility = (hidden: boolean) => {
+    animateVisibilityChange();
+    setSidebarHidden(hidden);
+  };
 
-  // A window that is narrow when the UI first appears starts with the sidebar hidden, so it does not cover the content.
+  /** Hidden only because the window is narrow, it is shown again after a reload. */
+  const setDetailsVisibility = (hidden: boolean, remember = true) => {
+    animateVisibilityChange();
+    setDetailsHidden(hidden);
+    if (remember) localStorage.setItem(DETAILS_SHOWN_KEY, String(!hidden));
+  };
+
+  useEffect(() => () => window.clearTimeout(visibilityAnimationTimerRef.current), []);
+
+  // A window that is narrow when the UI first appears starts with the sidebars hidden, so they do not cover the content.
   useLayoutEffect(() => {
-    if (settingsLoaded) setSidebarHidden(!isWide);
+    if (!settingsLoaded) return;
+    setSidebarHidden(!isWide);
+    setDetailsHidden(!isWide || localStorage.getItem(DETAILS_SHOWN_KEY) === 'false');
   }, [settingsLoaded]);
 
-  // Narrowing the window past the breakpoint hides the sidebar instead of laying it over the content.
+  // Narrowing the window past the breakpoint hides the sidebars instead of laying them over the content.
   useEffect(() => {
-    if (settingsLoaded && !isWide) setSidebarVisibility(true);
+    if (!settingsLoaded || isWide) return;
+    setSidebarVisibility(true);
+    setDetailsVisibility(true, false);
   }, [isWide]);
 
   // The tab bar chosen in the settings; turning the sidebar on again shows it.
@@ -219,6 +244,7 @@ function App() {
     onOpenSettings: openSection,
     sidebarPosition,
     onUseSidebar: !sidebarEnabled ? () => setSidebarLayoutEnabled(true) : undefined,
+    onShowDetails: !sidebarEnabled && activeTabId && detailsHidden ? () => setDetailsVisibility(false) : undefined,
   };
 
   // Chat numbers follow the visible list: open tabs in the tab bar, open and pinned chats in the sidebar.
@@ -264,7 +290,7 @@ function App() {
           {...navigationProps}
           position={sidebarPosition}
           hidden={sidebarHidden}
-          animateVisibility={sidebarVisibilityAnimating}
+          animateVisibility={visibilityAnimating}
           overlay={!isWide}
           preferredWidth={sidebarWidth}
           viewportWidth={viewportWidth}
@@ -280,64 +306,103 @@ function App() {
         />
       ) : <TabBar {...navigationProps} />}
 
-      {sidebarEnabled && !sidebarHidden && !isWide ? (
+      {((sidebarEnabled && !sidebarHidden) || (activeTabId && !detailsHidden)) && !isWide ? (
         <div
           aria-hidden="true"
           className="absolute inset-0 z-30"
-          onClick={() => setSidebarVisibility(true)}
+          onClick={() => {
+            setSidebarVisibility(true);
+            setDetailsVisibility(true, false);
+          }}
         />
       ) : null}
 
       {sidebarEnabled && sidebarHidden ? (
         <SidebarVisibilityButton
           position={sidebarPosition}
+          name="sidebar"
           hidden
           onClick={() => setSidebarVisibility(false)}
         />
       ) : null}
 
-      <div id="app-content" ref={appContentRef} data-wide={contentWide || undefined} className="flex-1 relative min-h-0 min-w-0">
-        {/* Chat tabs stay mounted so their sessions and UI state are preserved. */}
-        {tabs.map((tab) => {
-          const isTabActive = tab.id === activeTabId;
+      {/* With the tab bar, its menu shows the details sidebar. */}
+      {sidebarEnabled && activeTabId && detailsHidden ? (
+        <SidebarVisibilityButton
+          position={detailsPosition}
+          name="details"
+          hidden
+          onClick={() => setDetailsVisibility(false)}
+        />
+      ) : null}
 
-          return (
-            <AppTabContent
-              key={tab.id}
-              tab={tab}
-              isActive={isTabActive}
+      <div className="flex min-h-0 min-w-0 flex-1">
+        <div id="app-content" ref={appContentRef} data-wide={contentWide || undefined} className="flex-1 relative min-h-0 min-w-0">
+          {/* Chat tabs stay mounted so their sessions and UI state are preserved. */}
+          <DetailsSidebarContext.Provider value={details}>
+          {tabs.map((tab) => {
+            const isTabActive = tab.id === activeTabId;
+
+            return (
+              <AppTabContent
+                key={tab.id}
+                tab={tab}
+                isActive={isTabActive}
+                runnableAgents={runnableAgents}
+                promptNavigationHoverOnly={promptNavigationHoverOnly}
+                pendingHandoff={pendingHandoffsByTab[tab.id]}
+                onUserMessageSent={() => handleUserMessageSent(tab.id)}
+                onAssistantActivity={() => handleAssistantActivity(tab.id)}
+                onCanMarkReadChange={(canMarkRead) => handleCanMarkReadChange(tab.id, canMarkRead)}
+                onPermissionRequestChange={(hasPendingPermission) => handlePermissionRequestChange(tab.id, hasPendingPermission)}
+                onProcessingChange={(isProcessing) => handleProcessingChange(tab.id, isProcessing)}
+                onQueuedChange={(hasQueuedPrompts) => handleQueuedChange(tab.id, hasQueuedPrompts)}
+                onAgentChangeRequest={(payload) => requestAgentSwitch(tab.id, payload)}
+                onForkRequest={(payload) => handleForkRequest(tab.id, payload)}
+                onHandoffConsumed={(handoffId) => handleHandoffConsumed(tab.id, handoffId)}
+                onSessionStateChange={(state) => handleChatSessionStateChange(tab.id, state)}
+              />
+            );
+          })}
+          </DetailsSidebarContext.Provider>
+
+          {/* Empty state */}
+          {!activeTabId && (
+            <EmptyStateView
               runnableAgents={runnableAgents}
-              promptNavigationHoverOnly={promptNavigationHoverOnly}
-              pendingHandoff={pendingHandoffsByTab[tab.id]}
-              onUserMessageSent={() => handleUserMessageSent(tab.id)}
-              onAssistantActivity={() => handleAssistantActivity(tab.id)}
-              onCanMarkReadChange={(canMarkRead) => handleCanMarkReadChange(tab.id, canMarkRead)}
-              onPermissionRequestChange={(hasPendingPermission) => handlePermissionRequestChange(tab.id, hasPendingPermission)}
-              onProcessingChange={(isProcessing) => handleProcessingChange(tab.id, isProcessing)}
-              onQueuedChange={(hasQueuedPrompts) => handleQueuedChange(tab.id, hasQueuedPrompts)}
-              onAgentChangeRequest={(payload) => requestAgentSwitch(tab.id, payload)}
-              onForkRequest={(payload) => handleForkRequest(tab.id, payload)}
-              onHandoffConsumed={(handoffId) => handleHandoffConsumed(tab.id, handoffId)}
-              onSessionStateChange={(state) => handleChatSessionStateChange(tab.id, state)}
+              loaded={agentAvailabilityResolved && historyLoaded}
+              onStartWithAgent={handleNewTab}
+              onOpenManagement={() => openSection('management')}
+              agents={availableAgents}
+              // In the history order, pinned ones first.
+              recentChats={unarchivedHistory.slice(0, 5)}
+              historyCount={unarchivedHistory.length}
+              onOpenChat={handleOpenHistory}
+              onOpenHistory={() => openSection('history')}
             />
-          );
-        })}
+          )}
+        </div>
 
-        {/* Empty state */}
-        {!activeTabId && (
-          <EmptyStateView
-            runnableAgents={runnableAgents}
-            loaded={agentAvailabilityResolved && historyLoaded}
-            onStartWithAgent={handleNewTab}
-            onOpenManagement={() => openSection('management')}
-            agents={availableAgents}
-            // In the history order, pinned ones first.
-            recentChats={unarchivedHistory.slice(0, 5)}
-            historyCount={unarchivedHistory.length}
-            onOpenChat={handleOpenHistory}
-            onOpenHistory={() => openSection('history')}
-          />
-        )}
+        {/* Concerns the active chat, so Home has none. */}
+        {activeTabId ? (
+          <SidebarFrame
+            position={detailsPosition}
+            name="details"
+            hidden={detailsHidden}
+            animateVisibility={visibilityAnimating}
+            overlay={!isWide}
+            preferredWidth={detailsWidth}
+            viewportWidth={viewportWidth}
+            onWidthChange={setDetailsWidth}
+            onHide={() => setDetailsVisibility(true)}
+          >
+            {/* The active chat fills it with sections, each only while it has data. */}
+            <div
+              ref={setDetailsElement}
+              className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overflow-x-hidden px-3.5 py-3 text-ide-small"
+            />
+          </SidebarFrame>
+        ) : null}
       </div>
 
       {/* Sections mount on first use and remain cached without becoming tabs. */}

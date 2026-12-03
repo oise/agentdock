@@ -1,5 +1,5 @@
 import { useAdapterUsage } from '../../hooks/useAdapterUsage';
-import { UsageMetricRow } from './shared/UsageMetricRow';
+import { UsageMetricRow, usageRowsClassName } from './shared/UsageMetricRow';
 import { clampPercent, formatUsagePercent } from './shared/quotaVisuals';
 import { formatResetAt, hasDisplayableQuotaReset } from './shared/formatResetAt';
 
@@ -57,32 +57,29 @@ export function CursorUsage({ stacked = false }: { stacked?: boolean }) {
   if (usage?.isUnlimited || (cursorModels == null && otherModels == null)) {
     return (
       <div className="text-foreground-secondary">
-        Usage quotas: <DashboardLink />
+        Usage limits: <DashboardLink />
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-y-2">
-      <span className="whitespace-nowrap text-foreground-secondary">Usage quotas</span>
-      <div className={stacked ? 'flex flex-col gap-y-1.5' : 'flex flex-wrap gap-x-8 gap-y-1.5'}>
-        {cursorModels != null && (
-          <UsageMetricRow
-            label="Cursor Models"
-            percent={cursorModels}
-            valueLabel={formatUsagePercent(cursorModels)}
-            meta={resetLabel ? `Resets: ${resetLabel}` : undefined}
-          />
-        )}
-        {otherModels != null && (
-          <UsageMetricRow
-            label="Other Models"
-            percent={otherModels}
-            valueLabel={formatUsagePercent(otherModels)}
-            meta={resetLabel ? `Resets: ${resetLabel}` : undefined}
-          />
-        )}
-      </div>
+    <div className={usageRowsClassName(stacked)}>
+      {cursorModels != null && (
+        <UsageMetricRow
+          label="Cursor models usage limit"
+          percent={cursorModels}
+          valueLabel={formatUsagePercent(cursorModels)}
+          meta={resetLabel ? `Resets: ${resetLabel}` : undefined}
+        />
+      )}
+      {otherModels != null && (
+        <UsageMetricRow
+          label="Other models usage limit"
+          percent={otherModels}
+          valueLabel={formatUsagePercent(otherModels)}
+          meta={resetLabel ? `Resets: ${resetLabel}` : undefined}
+        />
+      )}
     </div>
   );
 }

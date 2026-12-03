@@ -18,6 +18,7 @@ import { PromptQueueList } from './input/PromptQueueList';
 import PermissionBar from './PermissionBar';
 import { ElicitationForm } from './ElicitationForm';
 import FileChangesPanel from './FileChangesPanel';
+import { SessionDetails } from './SessionDetails';
 import ConfirmationModal from '../ConfirmationModal';
 import { ImageOverlayModal } from './shared/ImageOverlayModal';
 import { useAgentHandoffRequest } from './session/useAgentHandoffRequest';
@@ -427,6 +428,15 @@ export default function ChatSessionView({
         </div>
             </>}
           />
+
+      <SessionDetails
+        agentId={selectedAgentId}
+        modelId={selectedModelId}
+        isActive={isActive}
+        isSending={isSending}
+        contextTokensUsed={lastAssistantMsgWithContext?.contextTokensUsed}
+        contextWindowSize={lastAssistantMsgWithContext?.contextWindowSize}
+      />
 
       {/* Full-size Image Overlay */}
       <ImageOverlayModal src={previewImage} onClose={() => setPreviewImage(null)} />

@@ -10,7 +10,7 @@ const usageLinkClassName = [
 export function QoderUsage() {
   return (
     <div className="text-foreground-secondary">
-      Usage quotas:{' '}
+      Usage limits:{' '}
       <button
         type="button"
         onClick={() => window.__openUrl?.(QODER_USAGE_URL)}

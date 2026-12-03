@@ -7,28 +7,29 @@ import { CursorChatUsage } from './CursorChatUsage';
 interface ChatUsageIndicatorProps {
   agentId: string;
   modelId?: string;
+  detailed?: boolean;
 }
 
 function isOpenCodeOpenAiModel(agentId: string, modelId?: string): boolean {
   return agentId === 'opencode' && modelId?.trim().toLowerCase().startsWith('openai/') === true;
 }
 
-export function ChatUsageIndicator({ agentId, modelId }: ChatUsageIndicatorProps) {
+export function ChatUsageIndicator({ agentId, modelId, detailed }: ChatUsageIndicatorProps) {
   if (isOpenCodeOpenAiModel(agentId, modelId)) {
-    return <CodexChatUsage />;
+    return <CodexChatUsage detailed={detailed} />;
   }
 
   switch (agentId) {
     case 'claude-code':
-      return <ClaudeChatUsage />;
+      return <ClaudeChatUsage detailed={detailed} />;
     case 'codex':
-      return <CodexChatUsage />;
+      return <CodexChatUsage detailed={detailed} />;
     case 'antigravity':
-      return <AntigravityChatUsage />;
+      return <AntigravityChatUsage detailed={detailed} />;
     case 'github-copilot-cli':
-      return <CopilotChatUsage />;
+      return <CopilotChatUsage detailed={detailed} />;
     case 'cursor-cli':
-      return <CursorChatUsage modelId={modelId} />;
+      return <CursorChatUsage modelId={modelId} detailed={detailed} />;
     default:
       return null;
   }

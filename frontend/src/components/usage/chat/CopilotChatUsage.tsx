@@ -2,15 +2,15 @@ import { useAdapterUsage } from '../../../hooks/useAdapterUsage';
 import { UsageIcon } from './UsageIcon';
 import { CopilotUsage, copilotPercentUsed, parseCopilotUsage } from '../CopilotUsage';
 
-export function CopilotChatUsage() {
+export function CopilotChatUsage({ detailed }: { detailed?: boolean }) {
   const data = useAdapterUsage('github-copilot-cli');
   const usage = parseCopilotUsage(data);
   if (!usage?.quota || usage.quota.isUnlimitedEntitlement === true) return null;
   const percentUsed = copilotPercentUsed(usage);
 
   return (
-    <UsageIcon percent={percentUsed}>
-      <CopilotUsage />
+    <UsageIcon percent={percentUsed} detailed={detailed}>
+      <CopilotUsage stacked />
     </UsageIcon>
   );
 }

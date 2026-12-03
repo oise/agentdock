@@ -1,5 +1,5 @@
 import { useAdapterUsage } from '../../hooks/useAdapterUsage';
-import { UsageMetricRow } from './shared/UsageMetricRow';
+import { UsageMetricRow, usageRowsClassName } from './shared/UsageMetricRow';
 import { formatResetAt, hasDisplayableQuotaReset } from './shared/formatResetAt';
 import { clampPercent, formatUsagePercent } from './shared/quotaVisuals';
 
@@ -62,7 +62,7 @@ function QuotaLine({ row }: { row: AntigravityQuotaRow }) {
   const meta = [row.bucketName, resetLabel ? `Resets: ${resetLabel}` : null].filter(Boolean).join(' · ');
   return (
     <UsageMetricRow
-      label={row.label}
+      label={`${row.label} usage limit`}
       percent={row.percent}
       valueLabel={formatUsagePercent(row.percent)}
       meta={meta || undefined}
@@ -78,11 +78,8 @@ export function AntigravityUsage({ stacked = false }: { stacked?: boolean }) {
   if (rows.length === 0) return null;
 
   return (
-    <div className="flex flex-col gap-y-2">
-      <span className="whitespace-nowrap text-foreground-secondary">Usage quotas</span>
-      <div className={stacked ? 'flex flex-col gap-y-1.5' : 'flex flex-wrap gap-x-8 gap-y-1.5'}>
-        {rows.map((row, index) => <QuotaLine key={`${row.label}-${row.bucketName || index}`} row={row} />)}
-      </div>
+    <div className={usageRowsClassName(stacked)}>
+      {rows.map((row, index) => <QuotaLine key={`${row.label}-${row.bucketName || index}`} row={row} />)}
     </div>
   );
 }

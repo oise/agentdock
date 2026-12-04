@@ -1,7 +1,8 @@
 import type * as React from 'react';
 import { useLayoutEffect, useRef, memo, useState, useMemo, useEffect, useCallback } from 'react';
-import type { ReactNode } from 'react';
+import type { MutableRefObject, ReactNode } from 'react';
 import { Message, RichContentBlock, ExploringBlock, PlanBlock, AgentOption } from '../../types/chat';
+import { promptPreview } from '../../utils/promptBookmarks';
 import { UserMessage, formatPromptTime } from './UserMessage';
 import { AssistantMessage } from './AssistantMessage';
 import { ChatLoadingIndicator } from './ChatLoadingIndicator';
@@ -15,24 +16,6 @@ const READ_ACK_THRESHOLD_PX = 48;
 const EARLIER_PROMPTS_BATCH_SIZE = 20;
 /** The prompt navigation shows only while the chat content stays 12px clear of its widest dash, which ends at 24px. */
 const NAVIGATION_CONTENT_MIN_LEFT_PX = 36;
-function promptPreview(message: Message): string {
-  const blocks = message.blocks?.length ? message.blocks : message.contentBlocks;
-  let text = message.content.slice(0, 161);
-  if (blocks?.length) {
-    text = '';
-    for (const block of blocks) {
-      const part = block.type === 'text' ? block.text : block.type === 'quote' ? ` "${block.quote}" `
-        : block.type === 'image' ? ' [image] ' : '';
-      text += part.slice(0, 161 - text.length);
-      if (text.length > 160) break;
-    }
-  }
-  const preview = text.slice(0, 160).replace(/\s+/g, ' ').trim();
-  if (preview || !blocks?.length) return preview + (text.length > 160 ? '…' : '');
-  const attachment = blocks.find((block) => block.type === 'file' || block.type === 'code_ref');
-  if (attachment?.type === 'file' || attachment?.type === 'code_ref') return attachment.name;
-  return 'Attachment';
-}
 
 function PromptTooltip({ message, number }: { message: Message; number: number }) {
   const time = formatPromptTime(message.timestamp);
@@ -81,6 +64,9 @@ interface MessageListProps {
   availableAgents: AgentOption[];
   isHistoryReplaying?: boolean;
   onForkFromMessage?: (messageId: string) => void;
+  bookmarkedPromptNumbers?: Set<number>;
+  onTogglePromptBookmark?: (promptNumber: number) => void;
+  scrollToPromptRef?: MutableRefObject<((promptNumber: number) => void) | null>;
   scrollToBottomOnInitialMessages?: boolean;
   isActive?: boolean;
 }
@@ -98,6 +84,9 @@ function MessageList({
   availableAgents,
   isHistoryReplaying = false,
   onForkFromMessage,
+  bookmarkedPromptNumbers,
+  onTogglePromptBookmark,
+  scrollToPromptRef,
   scrollToBottomOnInitialMessages = false,
   isActive = false
 }: MessageListProps) {
@@ -229,19 +218,22 @@ function MessageList({
     };
   }, [messages, revealedPromptCount]);
 
-  const { userPromptNumberById, prompts } = useMemo(() => {
+  const { userPromptNumberById, prompts, promptNumberByAssistantId } = useMemo(() => {
     const numbering = new Map<string, number>();
+    const assistantPrompt = new Map<string, number>();
     const prompts: Message[] = [];
-    let promptNumber = 0;
 
     messages.forEach((message) => {
-      if (message.role !== 'user') return;
-      promptNumber++;
-      numbering.set(message.id, promptNumber);
-      prompts.push(message);
+      if (message.role === 'user') {
+        const promptNumber = prompts.length + 1;
+        numbering.set(message.id, promptNumber);
+        prompts.push(message);
+      } else if (message.role === 'assistant' && prompts.length > 0) {
+        assistantPrompt.set(message.id, prompts.length);
+      }
     });
 
-    return { userPromptNumberById: numbering, prompts };
+    return { userPromptNumberById: numbering, prompts, promptNumberByAssistantId: assistantPrompt };
   }, [messages]);
   const previousPromptCountRef = useRef(prompts.length);
 
@@ -311,6 +303,13 @@ function MessageList({
     pendingPromptIdRef.current = message.id;
     revealFromPrompt(promptNumber);
   };
+
+  if (scrollToPromptRef) {
+    scrollToPromptRef.current = (promptNumber: number) => {
+      const message = prompts[promptNumber - 1];
+      if (message) handlePromptClick(message, promptNumber);
+    };
+  }
 
   const search = useChatSearch({
     messages,
@@ -600,6 +599,7 @@ function MessageList({
             const resolvedAgentIconPath = message.agentId
               ? availableAgents.find((agent) => agent.id === message.agentId)?.iconPath
               : undefined;
+            const promptNumber = promptNumberByAssistantId.get(message.id);
 
             return (
               <AssistantMessage 
@@ -610,6 +610,10 @@ function MessageList({
                 agentIconPath={resolvedAgentIconPath}
                 isActivePrompt={Boolean(isSending) && isLast && !message.metaComplete && status === 'prompting'}
                 onFork={message.metaComplete && onForkFromMessage ? () => onForkFromMessage(message.id) : undefined}
+                isPromptBookmarked={promptNumber !== undefined ? bookmarkedPromptNumbers?.has(promptNumber) : false}
+                onTogglePromptBookmark={message.metaComplete && promptNumber !== undefined && onTogglePromptBookmark
+                  ? () => onTogglePromptBookmark(promptNumber)
+                  : undefined}
               />
             );
           }

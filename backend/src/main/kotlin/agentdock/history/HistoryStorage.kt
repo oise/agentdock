@@ -73,7 +73,14 @@ internal object HistoryStorage {
         return File(ensureProjectConversationsDir(projectPath), "$safeConversationId$CONVERSATION_IMAGES_DIR_SUFFIX")
     }
 
+    /** Per-conversation user notes and bookmarks. */
+    fun conversationNotesFile(projectPath: String, conversationId: String): File {
+        val safeConversationId = requireSafeConversationId(conversationId)
+        return File(ensureProjectConversationsDir(projectPath), "$safeConversationId$CONVERSATION_NOTES_FILE_SUFFIX")
+    }
+
     const val CONVERSATION_IMAGES_DIR_SUFFIX = ".images"
+    const val CONVERSATION_NOTES_FILE_SUFFIX = ".notes.json"
 
     internal fun requireSafeConversationId(conversationId: String): String {
         val clean = conversationId.trim()

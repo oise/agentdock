@@ -71,6 +71,13 @@ data class ConversationReplayData(
     val sessions: List<ConversationSessionReplayEntry> = emptyList()
 )
 
+@Serializable
+data class ConversationNotesData(
+    val text: String = "",
+    val attachments: List<JsonObject> = emptyList(),
+    val bookmarks: List<JsonObject> = emptyList()
+)
+
 data class ForkConversationBase(
     val sourceConversationId: String,
     val promptCount: Int

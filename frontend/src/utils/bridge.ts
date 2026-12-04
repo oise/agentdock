@@ -6,6 +6,7 @@ import {
   ChatAttachment,
   ConfigLinks,
   ContinueConversationPayload,
+  ConversationBookmark,
   ConversationTranscriptSavedPayload,
   FileChangeOperation,
   FileChangeStatsResultPayload,
@@ -33,6 +34,7 @@ import {
   ChangesStateEvent,
   ChatAttachedEvent,
   ContentChunkEvent,
+  ConversationNotesEvent,
   ConversationReplayLoadedEvent,
   ConversationTranscriptSavedEvent,
   EVENT_NAMES,
@@ -284,6 +286,10 @@ export const ACPBridge = {
       window.dispatchEvent(new CustomEvent(EVENT_NAMES.HISTORY_SEARCH_RESULT, { detail: { result } }));
     };
 
+    window.__onConversationNotes = (payload) => {
+      window.dispatchEvent(new CustomEvent(EVENT_NAMES.CONVERSATION_NOTES, { detail: { payload } }));
+    };
+
     window.__onUndoResult = (chatId, result) => {
       window.dispatchEvent(new CustomEvent(EVENT_NAMES.UNDO_RESULT, { detail: { chatId, result } }));
     };
@@ -528,6 +534,23 @@ export const ACPBridge = {
 
   onHistorySearchResult: (callback: (e: CustomEvent<HistorySearchResultEvent>) => void) =>
     onBridgeEvent(EVENT_NAMES.HISTORY_SEARCH_RESULT, callback),
+
+  loadConversationNotes: (conversationId: string, projectPath?: string) => {
+    window.__loadConversationNotes?.({ conversationId, projectPath });
+  },
+
+  saveConversationNotes: (
+    conversationId: string,
+    text: string,
+    attachments: ChatAttachment[],
+    bookmarks: ConversationBookmark[],
+    projectPath?: string,
+  ) => {
+    window.__saveConversationNotes?.({ conversationId, text, attachments, bookmarks, projectPath });
+  },
+
+  onConversationNotes: (callback: (e: CustomEvent<ConversationNotesEvent>) => void) =>
+    onBridgeEvent(EVENT_NAMES.CONVERSATION_NOTES, callback),
 
   updateSessionMetadata: (payload: SessionMetadataUpdatePayload) => {
     window.__updateSessionMetadata?.(payload);

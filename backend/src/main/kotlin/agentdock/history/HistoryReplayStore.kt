@@ -13,19 +13,78 @@ internal object HistoryReplayStore {
         }.getOrNull()
     }
 
+    fun readConversationNotes(file: File): ConversationNotesData? {
+        if (!file.exists() || !file.isFile) return null
+        return runCatching {
+            HistoryStorage.json.decodeFromString<ConversationNotesData>(file.readText())
+        }.getOrNull()
+    }
+
+    fun loadConversationNotes(projectPath: String?, conversationId: String): ConversationNotesData {
+        synchronized(HistoryConversationIndexService) {
+            val cleanProject = canonicalHistoryProjectPath(projectPath)
+            val cleanId = runCatching { HistoryStorage.requireSafeConversationId(conversationId) }.getOrNull()
+            if (cleanProject.isBlank() || cleanId == null) return ConversationNotesData()
+            return readConversationNotes(HistoryStorage.conversationNotesFile(cleanProject, cleanId))
+                ?: ConversationNotesData()
+        }
+    }
+
+    fun saveConversationNotes(
+        projectPath: String?,
+        conversationId: String,
+        text: String,
+        attachments: List<JsonObject>,
+        bookmarks: List<JsonObject> = emptyList()
+    ): Map<String, String> {
+        synchronized(HistoryConversationIndexService) {
+            val cleanProject = canonicalHistoryProjectPath(projectPath)
+            val cleanId = runCatching { HistoryStorage.requireSafeConversationId(conversationId) }.getOrNull()
+            if (cleanProject.isBlank() || cleanId == null) return emptyMap()
+            if (HistoryStorage.readExistingProjectIndex(cleanProject).none { it.id == cleanId }) return emptyMap()
+            val file = HistoryStorage.conversationNotesFile(cleanProject, cleanId)
+            val previousBookmarkImages = HistoryImageStore.bookmarkImageNames(
+                cleanId,
+                readConversationNotes(file)?.bookmarks.orEmpty()
+            ).toSet()
+            val (storedBookmarks, storedTargets) = if (text.isBlank() && attachments.isEmpty() && bookmarks.isEmpty()) {
+                if (deleteHistoryFileIfExists(file)) {
+                    deleteHistoryFileIfExists(HistoryStorage.conversationSearchTextFile(cleanProject, cleanId))
+                }
+                emptyList<JsonObject>() to emptyMap()
+            } else {
+                HistoryImageStore.storeBookmarkImages(cleanProject, cleanId, bookmarks).also { (stored, _) ->
+                    file.atomicWriteText(HistoryStorage.json.encodeToString(ConversationNotesData(text, attachments, stored)))
+                }
+            }
+            val currentBookmarkImages = HistoryImageStore.bookmarkImageNames(cleanId, storedBookmarks).toSet()
+            if (previousBookmarkImages.any { it !in currentBookmarkImages }) {
+                val dataImages = HistoryImageStore.referencedImageNames(HistoryStorage.conversationDataFile(cleanProject, cleanId))
+                HistoryImageStore.deleteUnusedImages(cleanProject, cleanId, dataImages + currentBookmarkImages)
+            }
+            return storedTargets
+        }
+    }
+
+    fun deleteConversationNotes(projectPath: String, conversationId: String): Boolean {
+        return deleteHistoryFileIfExists(HistoryStorage.conversationNotesFile(projectPath, conversationId))
+    }
+
     fun writeConversationData(projectPath: String, conversationId: String, data: ConversationReplayData) {
         val file = HistoryStorage.conversationDataFile(projectPath, conversationId)
         val (stored, usedImages) = HistoryImageStore.storeImages(projectPath, conversationId, data)
         file.atomicWriteText(HistoryStorage.json.encodeToString(stored))
+        val notes = readConversationNotes(HistoryStorage.conversationNotesFile(projectPath, conversationId))
+        val bookmarkedImages = HistoryImageStore.bookmarkImageNames(conversationId, notes?.bookmarks.orEmpty())
         // After the data, so a failed write leaves the images it still uses.
-        HistoryImageStore.deleteUnusedImages(projectPath, conversationId, usedImages)
+        HistoryImageStore.deleteUnusedImages(projectPath, conversationId, usedImages + bookmarkedImages)
         // Otherwise the search rebuilds it, as it is older than the data.
-        runCatching { writeSearchText(HistoryStorage.conversationSearchTextFile(projectPath, conversationId), data) }
+        runCatching { writeSearchText(HistoryStorage.conversationSearchTextFile(projectPath, conversationId), data, notes) }
     }
 
     /**
-     * The first of each conversation's messages where a word starts with the query, as a snippet keyed by the
-     * conversation id. Rebuilds missing or outdated search text from the conversation data.
+     * The first of each conversation's messages or notes where a word starts with the query, as a snippet keyed by the
+     * conversation id. Rebuilds missing or outdated search text from the conversation data and notes.
      */
     fun searchConversations(projectPath: String, conversationIds: List<String>, query: String): Map<String, String> {
         val pattern = Regex("(?<![\\p{L}\\p{N}])${Regex.escape(query)}", RegexOption.IGNORE_CASE)
@@ -33,12 +92,17 @@ internal object HistoryReplayStore {
             runCatching {
                 val searchFile = HistoryStorage.conversationSearchTextFile(projectPath, conversationId)
                 val dataFile = HistoryStorage.conversationDataFile(projectPath, conversationId)
-                val dataModified = dataFile.lastModified()
-                if (searchFile.lastModified() < dataModified) {
-                    writeSearchText(searchFile, readConversationData(dataFile) ?: return@runCatching null)
+                val notesFile = HistoryStorage.conversationNotesFile(projectPath, conversationId)
+                val latestModified = maxOf(dataFile.lastModified(), notesFile.lastModified())
+                if (latestModified > 0L && searchFile.lastModified() < latestModified) {
+                    val data = readConversationData(dataFile)
+                    val notes = readConversationNotes(notesFile)
+                    if (data == null && notes == null) return@runCatching null
+                    writeSearchText(searchFile, data, notes)
                     // Data written meanwhile stays newer, so the next search rebuilds again.
-                    searchFile.setLastModified(dataModified)
+                    searchFile.setLastModified(latestModified)
                 }
+                if (!searchFile.isFile) return@runCatching null
                 searchFile.useLines { lines ->
                     lines.firstNotNullOfOrNull { line -> pattern.find(line)?.let { snippet(line, it.range.first) } }
                 }?.let { conversationId to it }
@@ -46,18 +110,30 @@ internal object HistoryReplayStore {
         }.toMap()
     }
 
-    private fun writeSearchText(file: File, data: ConversationReplayData) {
-        val messages = data.sessions.flatMap { session ->
+    private fun writeSearchText(file: File, data: ConversationReplayData?, notes: ConversationNotesData? = null) {
+        val messages = data?.sessions.orEmpty().flatMap { session ->
             session.prompts.flatMap { prompt -> prompt.blocks + prompt.events }
         }.mapNotNull { block ->
             val type = (block["type"] as? JsonPrimitive)?.content
             if (type != "text" && type != "elicitation_answer") return@mapNotNull null
             (block["text"] as? JsonPrimitive)?.content?.replace(whitespace, " ")?.trim()?.ifEmpty { null }
         }
-        file.atomicWriteText(messages.joinToString("\n"))
+        val noteLine = notes?.takeIf { it.text.isNotBlank() }?.let { note ->
+            val byId = note.attachments.associateBy { (it["id"] as? JsonPrimitive)?.content }
+            notePlaceholder.replace(note.text) { match ->
+                val att = byId[match.groupValues[2]]
+                when (match.groupValues[1]) {
+                    "code-ref" -> (att?.get("path") as? JsonPrimitive)?.content.orEmpty()
+                    "quote" -> (att?.get("quote") as? JsonPrimitive)?.content.orEmpty()
+                    else -> ""
+                }
+            }.replace(whitespace, " ").trim().ifEmpty { null }
+        }
+        file.atomicWriteText((if (noteLine != null) messages + noteLine else messages).joinToString("\n"))
     }
 
     private val whitespace = Regex("\\s+")
+    private val notePlaceholder = Regex("\\[(image|code-ref|quote)-([a-z0-9-]+)]")
 
     /** Up to 200 characters of the line, starting a little before the match. */
     private fun snippet(line: String, matchStart: Int): String {
@@ -187,6 +263,7 @@ internal object HistoryReplayStore {
         }
 
         writeConversationData(projectPath, cleanTargetConversationId, ConversationReplayData(sessions = mergedSessions))
+        deleteConversationNotes(projectPath, cleanSourceConversationId)
         deleteConversationReplay(projectPath, cleanSourceConversationId)
     }
 

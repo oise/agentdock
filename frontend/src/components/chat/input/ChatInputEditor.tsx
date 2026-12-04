@@ -19,6 +19,7 @@ import {
   AutoHeightPlugin,
   ClickToFocusPlugin,
   ClearEditorPlugin,
+  CopyCutPlugin,
   ExternalReferencePlugin,
   InlineAttachmentBackspacePlugin,
   KeyboardPlugin,
@@ -49,6 +50,7 @@ interface ChatInputEditorProps {
   onKeyDownCapture?: (event: KeyboardEvent<HTMLDivElement>) => void;
   onEditorReady?: (editor: LexicalEditor) => void;
   placeholder?: string;
+  inlineOnly?: boolean;
 }
 
 export function ChatInputEditor({
@@ -71,6 +73,7 @@ export function ChatInputEditor({
   onKeyDownCapture,
   onEditorReady,
   placeholder = 'Type your task here, @ to add files, / for commands',
+  inlineOnly = false,
 }: ChatInputEditorProps) {
   const initialConfig = useMemo(() => ({
     namespace: `ChatInput-${conversationId}`,
@@ -117,8 +120,10 @@ export function ChatInputEditor({
             revision={composerLoadRevision}
             inputValue={inputValue}
             attachments={attachments}
+            selectEnd={isActive}
           />
-          <PasteLogPlugin attachments={attachments} onAttachmentsChange={onAttachmentsChange} />
+          <CopyCutPlugin attachments={attachments} />
+          <PasteLogPlugin attachments={attachments} onAttachmentsChange={onAttachmentsChange} inlineOnly={inlineOnly} />
           <KeyboardPlugin onSend={onSend} sendMode={sendMode} disabled={isSlashMenuOpen} />
           <PlainTextFormattingGuardPlugin />
           <InlineAttachmentBackspacePlugin />

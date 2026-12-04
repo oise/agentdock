@@ -276,6 +276,22 @@ export interface HistorySearchResultPayload {
   snippets: Record<string, string>;
 }
 
+export interface ConversationBookmark {
+  id: string;
+  kind: 'url' | 'file' | 'prompt' | 'image';
+  title: string;
+  target: string;
+  openIn?: 'ide' | 'browser';
+}
+
+export interface ConversationNotesPayload {
+  conversationId: string;
+  text?: string;
+  attachments?: ChatAttachment[];
+  bookmarks?: ConversationBookmark[];
+  storedBookmarkTargets?: Record<string, string>;
+}
+
 export interface HistorySessionMeta {
   sessionId: string;
   adapterName: string;
@@ -672,6 +688,14 @@ declare global {
     }) => void;
     __renameHistoryGroup?: (payload: { projectPath: string; group: string; newGroup: string }) => void;
     __searchHistoryConversations?: (payload: { projectPath: string; conversationIds: string[]; query: string }) => void;
+    __loadConversationNotes?: (payload: { projectPath?: string; conversationId: string }) => void;
+    __saveConversationNotes?: (payload: {
+      projectPath?: string;
+      conversationId: string;
+      text: string;
+      attachments: ChatAttachment[];
+      bookmarks: ConversationBookmark[];
+    }) => void;
     __loadHistoryConversation?: (conversationId: string, projectPath: string, historyConversationId: string) => void;
     __attachChat?: (chatId: string, projectPath: string) => void;
     __loginAgent?: (adapterId: string, methodId: string) => void;
@@ -721,6 +745,7 @@ declare global {
     __onHistoryList?: (list: HistorySessionMeta[]) => void;
     __onHistoryDeleteResult?: (result: HistoryDeleteResultPayload) => void;
     __onHistorySearchResult?: (result: HistorySearchResultPayload) => void;
+    __onConversationNotes?: (payload: ConversationNotesPayload) => void;
     __onConversationReplayLoaded?: (payload: ConversationReplayLoadedPayload) => void;
     __onChatAttached?: (payload: ChatAttachedPayload) => void;
     __onAttachmentsAdded?: (chatId: string, files: ChatAttachment[]) => void;

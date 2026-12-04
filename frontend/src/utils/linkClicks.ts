@@ -38,7 +38,7 @@ function decodeHtmlHref(href: string): string {
   return textarea.value;
 }
 
-function parseLocalFileTarget(href: string): { path: string; line?: number } | null {
+export function parseLocalFileTarget(href: string): { path: string; line?: number } | null {
   const trimmed = href.trim();
   if (!trimmed) {
     return null;

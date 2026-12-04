@@ -18,6 +18,9 @@ import kotlinx.serialization.Serializable
  * in JCEF; native UI state has its own typed flow so it remains available while JCEF is closed.
  */
 @Serializable
+class ProjectFileResponse(val bytes: ByteArray, val contentType: String)
+
+@Serializable
 data class UiMessage(val topic: String, val payload: String) {
     companion object {
         const val TOPIC_JS: String = "js"
@@ -73,6 +76,10 @@ interface AgentDockRpcApi : RemoteApi<Unit> {
     suspend fun uiMessages(projectId: ProjectId): Flow<List<UiMessage>>
 
     suspend fun nativeState(projectId: ProjectId): Flow<NativeState>
+
+    suspend fun resolveProjectRelativePath(projectId: ProjectId, path: String): String?
+
+    suspend fun readProjectFile(projectId: ProjectId, relativePath: String): ProjectFileResponse?
 
     companion object {
         suspend fun getInstance(): AgentDockRpcApi =

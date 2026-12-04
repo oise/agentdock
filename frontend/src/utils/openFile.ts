@@ -1,4 +1,4 @@
-export function openFile(path: string, line?: number): void {
+export function openFile(path: string, line?: number, osDefault?: boolean): void {
   if (typeof window.__openFile !== 'function') return;
-  window.__openFile(JSON.stringify({ filePath: path, line }));
+  window.__openFile(JSON.stringify({ filePath: path, line, osDefault }));
 }

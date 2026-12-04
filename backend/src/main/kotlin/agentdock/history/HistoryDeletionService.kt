@@ -49,6 +49,7 @@ internal object HistoryDeletionService {
                         )
                     )
                 } else {
+                    HistoryReplayStore.deleteConversationNotes(cleanProjectPath, conversation.id)
                     HistoryReplayStore.deleteConversationReplay(cleanProjectPath, conversation.id)
                     deleteConversationTranscript(cleanProjectPath, conversation)
                 }
@@ -107,6 +108,7 @@ internal object HistoryDeletionService {
                 }
                 indexChanged = true
                 if (remainingSessions.isEmpty()) {
+                    HistoryReplayStore.deleteConversationNotes(cleanProjectPath, conversation.id)
                     HistoryReplayStore.deleteConversationReplay(cleanProjectPath, conversation.id)
                     deleteConversationTranscript(cleanProjectPath, conversation)
                     null

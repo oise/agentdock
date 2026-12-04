@@ -18,6 +18,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -67,6 +69,23 @@ internal class BridgeConnection(
             return
         }
         outbox.trySend(BridgeCommand(command, payload))
+    }
+
+    /** Sends [commands] immediately before the project closes, waiting briefly for Remote Dev RPC. */
+    fun flushOnClose(commands: List<BridgeCommand>) {
+        if (commands.isEmpty()) return
+        val local = local
+        if (local != null) {
+            commands.forEach { local.invokeCommand(it.name, it.payload) }
+            return
+        }
+        runBlocking(Dispatchers.IO) {
+            runCatching {
+                withTimeout(CLOSE_FLUSH_TIMEOUT) {
+                    AgentDockRpcApi.getInstance().invokeCommands(project.projectId(), commands)
+                }
+            }
+        }
     }
 
     private suspend fun receiveRemote() {
@@ -120,3 +139,4 @@ internal class BridgeConnection(
 }
 
 internal val REMOTE_RECONNECT_DELAY = 1.seconds
+private val CLOSE_FLUSH_TIMEOUT = 2.seconds

@@ -5,9 +5,13 @@ import { ACPBridge } from './bridge';
 const PREFIX = 'agentdock-prompt:v1:';
 export const PROMPT_MIME = 'application/x-agentdock-prompt';
 
-export function copyablePrompt(message: Message): string {
-  const blocks = message.blocks?.length ? message.blocks : [{ type: 'text', text: message.content }];
+export function copyablePromptBlocks(blocks: RichContentBlock[]): string {
   return PREFIX + JSON.stringify(blocks);
+}
+
+export function copyablePrompt(message: Message): string {
+  const blocks: RichContentBlock[] = message.blocks?.length ? message.blocks : [{ type: 'text', text: message.content }];
+  return copyablePromptBlocks(blocks);
 }
 
 export function copyPrompt(message: Message): boolean {

@@ -3,13 +3,18 @@ package agentdock.bridge
 import agentdock.rpc.AgentDockRpcApi
 import agentdock.rpc.BridgeCommand
 import agentdock.rpc.NativeState
+import agentdock.rpc.ProjectFileResponse
 import agentdock.rpc.UiMessage
+import agentdock.utils.LocalFilePathPolicy
 import com.intellij.platform.project.ProjectId
 import com.intellij.platform.project.findProjectOrNull
 import com.intellij.platform.rpc.backend.RemoteApiProvider
 import fleet.rpc.remoteApiDescriptor
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * Split Mode entry point. It only forwards to [BridgeHost], which is also what the monolithic path
@@ -31,6 +36,53 @@ private class AgentDockRemoteApi : AgentDockRpcApi {
     override suspend fun nativeState(projectId: ProjectId): Flow<NativeState> {
         val project = projectId.findProjectOrNull() ?: return emptyFlow()
         return BridgeHost.getInstance(project).nativeState()
+    }
+
+    override suspend fun resolveProjectRelativePath(projectId: ProjectId, path: String): String? = withContext(Dispatchers.IO) {
+        val project = projectId.findProjectOrNull() ?: return@withContext null
+        val basePath = project.basePath?.takeIf { it.isNotBlank() } ?: return@withContext null
+        val resolved = LocalFilePathPolicy.resolve(project, path)
+        if (!resolved.isInsideProject) return@withContext null
+        val file = File(resolved.canonicalPath)
+        if (!file.isFile) return@withContext null
+        val baseCanonical = File(basePath).canonicalFile.toPath().normalize()
+        val relative = baseCanonical.relativize(file.toPath().normalize()).toString().replace('\\', '/')
+        relative.takeIf { it.isNotEmpty() }
+    }
+
+    override suspend fun readProjectFile(projectId: ProjectId, relativePath: String): ProjectFileResponse? = withContext(Dispatchers.IO) {
+        val project = projectId.findProjectOrNull() ?: return@withContext null
+        val resolved = LocalFilePathPolicy.resolve(project, relativePath)
+        if (!resolved.isInsideProject) return@withContext null
+        val file = File(resolved.canonicalPath)
+        if (!file.isFile || file.length() > MAX_PREVIEW_FILE_BYTES) return@withContext null
+        ProjectFileResponse(
+            bytes = file.readBytes(),
+            contentType = previewContentType(file.name),
+        )
+    }
+
+    private companion object {
+        private const val MAX_PREVIEW_FILE_BYTES = 20L * 1024 * 1024
+
+        private fun previewContentType(fileName: String): String = when (fileName.substringAfterLast('.', "").lowercase()) {
+            "html", "htm" -> "text/html; charset=utf-8"
+            "css" -> "text/css; charset=utf-8"
+            "js", "mjs" -> "application/javascript; charset=utf-8"
+            "json" -> "application/json; charset=utf-8"
+            "svg" -> "image/svg+xml"
+            "png" -> "image/png"
+            "jpg", "jpeg" -> "image/jpeg"
+            "gif" -> "image/gif"
+            "webp" -> "image/webp"
+            "ico" -> "image/x-icon"
+            "pdf" -> "application/pdf"
+            "txt", "md", "log", "csv" -> "text/plain; charset=utf-8"
+            "xml" -> "application/xml; charset=utf-8"
+            "woff" -> "font/woff"
+            "woff2" -> "font/woff2"
+            else -> "application/octet-stream"
+        }
     }
 }
 

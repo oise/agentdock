@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useChatSession, UseChatSessionOptions } from '../../hooks/useChatSession';
 import { useFileChanges } from '../../hooks/useFileChanges';
 import { isShortcut, useKeyDown } from '../../hooks/useShortcuts';
 import { FileChangeSummary, Message, UndoFileResultPayload } from '../../types/chat';
 import { acquireJcefLivePromptRepaint } from '../../utils/jcefHostRepaint';
+import { createBookmarkId, parsePromptTarget } from '../../utils/promptBookmarks';
 import {
   buildConversationHandoffFromTranscriptFile,
   buildConversationHandoffSaveFailureContext,
@@ -166,7 +167,8 @@ export default function ChatSessionView({
     availableCommands,
     acpSessionId,
     adapterDisplayName,
-    adapterIconPath
+    adapterIconPath,
+    notes
   } = useChatSession({
     conversationId,
     availableAgents,
@@ -275,6 +277,26 @@ export default function ChatSessionView({
     onAgentChangeRequest,
   });
 
+  const scrollToPromptRef = useRef<((promptNumber: number) => void) | null>(null);
+
+  const prompts = useMemo(
+    () => messages.filter((message) => message.role === 'user'),
+    [messages],
+  );
+
+  const bookmarkedPromptNumbers = useMemo(
+    () => new Set(notes.bookmarks.map((item) => parsePromptTarget(item.target)).filter((n): n is number => n !== null)),
+    [notes.bookmarks],
+  );
+
+  const handleTogglePromptBookmark = useCallback((promptNumber: number) => {
+    notes.setBookmarks((prev) => (
+      prev.some((item) => parsePromptTarget(item.target) === promptNumber)
+        ? prev.filter((item) => parsePromptTarget(item.target) !== promptNumber)
+        : [...prev, { id: createBookmarkId(), kind: 'prompt', target: `#${promptNumber}`, title: '' }]
+    ));
+  }, [notes.setBookmarks]);
+
   const handleForkFromMessage = useCallback((messageId: string) => {
     if (!onForkRequest || !selectedAgentId || messages.length === 0) return;
 
@@ -333,6 +355,9 @@ export default function ChatSessionView({
             availableAgents={availableAgents}
             isHistoryReplaying={isHistoryReplaying}
             onForkFromMessage={handleForkFromMessage}
+            bookmarkedPromptNumbers={bookmarkedPromptNumbers}
+            onTogglePromptBookmark={handleTogglePromptBookmark}
+            scrollToPromptRef={scrollToPromptRef}
             scrollToBottomOnInitialMessages={Boolean(initialMessages?.length) && !historySession}
             isActive={isActive}
             footer={<>
@@ -430,12 +455,12 @@ export default function ChatSessionView({
           />
 
       <SessionDetails
-        agentId={selectedAgentId}
-        modelId={selectedModelId}
         isActive={isActive}
-        isSending={isSending}
-        contextTokensUsed={lastAssistantMsgWithContext?.contextTokensUsed}
-        contextWindowSize={lastAssistantMsgWithContext?.contextWindowSize}
+        conversationId={conversationId}
+        notes={notes}
+        prompts={prompts}
+        onOpenPrompt={(promptNumber) => scrollToPromptRef.current?.(promptNumber)}
+        onImageClick={setPreviewImage}
       />
 
       {/* Full-size Image Overlay */}

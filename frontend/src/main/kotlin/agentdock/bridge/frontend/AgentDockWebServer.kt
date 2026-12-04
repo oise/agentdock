@@ -1,6 +1,7 @@
 package agentdock.bridge.frontend
 
 import agentdock.AssetLoader
+import agentdock.rpc.AgentDockRpcApi
 import agentdock.settings.GlobalSettings
 import agentdock.ui.AgentDockUiHost
 import agentdock.utils.jsStringLiteral
@@ -10,9 +11,12 @@ import com.intellij.openapi.components.Service
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.util.text.StringUtil
+import com.intellij.platform.project.projectId
 import com.intellij.util.ConcurrencyUtil
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import java.io.ByteArrayOutputStream
@@ -72,6 +76,14 @@ internal class AgentDockWebServer : Disposable {
     @Synchronized
     fun open(project: Project): String? = start()?.let { address(it, project) }
 
+    /** Starts the server if needed and returns the preview address for [relativePath] in [project], or `null` when unavailable. */
+    @Synchronized
+    fun fileAddress(project: Project, relativePath: String): String? {
+        val code = FrontendSettings.current.browserAccessCode?.takeIf { it.isNotEmpty() } ?: return null
+        val path = URI(null, null, "/${pathName(project)}/file/${relativePath.trimStart('/')}", null).toASCIIString()
+        return start()?.let { "http://$FILE_HOST:${it.address.port}$path?k=$code" }
+    }
+
     /** Tells [project]'s page the address of its page here, or an empty one while the server does not run. */
     fun pushAddress(project: Project) {
         val address = server?.let { address(it, project) }.orEmpty()
@@ -79,10 +91,8 @@ internal class AgentDockWebServer : Disposable {
             .eval("window.dispatchEvent(new CustomEvent('agent-dock-browser-address',{detail:${address.jsStringLiteral()}}));")
     }
 
-    private fun address(server: HttpServer, project: Project): String {
-        val code = FrontendSettings.current.browserAccessCode.orEmpty()
-        return "http://localhost:${server.address.port}${pagePath(project)}?k=$code"
-    }
+    private fun address(server: HttpServer, project: Project): String =
+        "http://localhost:${server.address.port}${pagePath(project)}?k=${FrontendSettings.current.browserAccessCode.orEmpty()}"
 
     private fun start(): HttpServer? {
         server?.let { return it }
@@ -90,9 +100,10 @@ internal class AgentDockWebServer : Disposable {
         val settings = FrontendSettings.current
         // A port in use gives way to one of the next ones, and those to any free one.
         val port = settings.browserAccessPort
+        val loopback = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
         val created = ((port until minOf(port + PORT_COUNT, 65536)) + 0).firstNotNullOfOrNull {
             try {
-                HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), it), 0)
+                HttpServer.create(InetSocketAddress(loopback, it), 0)
             } catch (_: IOException) {
                 null
             }
@@ -139,17 +150,21 @@ internal class AgentDockWebServer : Disposable {
     }
 
     private fun handle(exchange: HttpExchange) {
+        val path = exchange.requestURI.path
+        val fileMatch = FILE_PATH.matchEntire(path)
+        val match = if (fileMatch == null) PAGE_PATH.matchEntire(path) else null
+        // Previewed project files run on 127.0.0.1 so their scripts have a different origin from Agent Dock on localhost.
+        val host = exchange.requestHeaders.getFirst("Host")?.substringBefore(':')?.lowercase()
+        if ((fileMatch != null) != (host == FILE_HOST)) return respond(exchange, 403)
         exchange.responseHeaders.set("Referrer-Policy", "no-referrer")
         exchange.responseHeaders.set("Cache-Control", "no-store")
         // Another web page could otherwise take the UI over unseen in a frame.
-        exchange.responseHeaders.set("Content-Security-Policy", "frame-ancestors 'none'")
+        exchange.responseHeaders.set("Content-Security-Policy", if (fileMatch != null) "frame-ancestors 'self'" else "frame-ancestors 'none'")
         val query = exchange.requestURI.rawQuery.orEmpty().split('&').associate {
             val (name, value) = (it.split('=', limit = 2) + "").take(2)
             name to URLDecoder.decode(value, Charsets.UTF_8)
         }
-        val path = exchange.requestURI.path
-        val match = PAGE_PATH.matchEntire(path)
-        val isPage = path == "/" || match?.groupValues?.get(2) == ""
+        val isPage = path == "/" || match?.groupValues?.get(2) == "" || fileMatch != null
         // Other web pages may link to the pages but not send the requests that control the UI.
         val site = exchange.requestHeaders.getFirst("Sec-Fetch-Site")
         if (!isPage && (site == "cross-site" || site == "same-site")) return respond(exchange, 403)
@@ -170,9 +185,16 @@ internal class AgentDockWebServer : Disposable {
         }
 
         if (path == "/") return respond(exchange, 200, projectList(), HTML)
+        if (fileMatch != null) {
+            val (name, relativePath) = fileMatch.destructured
+            val project = findProject(name) ?: return respond(exchange, 404)
+            val file = runCatching {
+                runBlocking(Dispatchers.IO) { AgentDockRpcApi.getInstance().readProjectFile(project.projectId(), relativePath) }
+            }.getOrElse { return respond(exchange, 502) } ?: return respond(exchange, 404)
+            return respondBytes(exchange, 200, file.bytes, file.contentType)
+        }
         val (name, action) = match?.destructured ?: return respond(exchange, 404)
-        val project = ProjectManager.getInstance().openProjects.firstOrNull { pathName(it) == name || hashedPathName(it) == name }
-            ?: return respond(exchange, 404)
+        val project = findProject(name) ?: return respond(exchange, 404)
         if (action.isEmpty()) return respond(exchange, 200, page(project), HTML)
 
         val bridge = AgentDockUiHost.getInstance(project).bridge()
@@ -208,7 +230,11 @@ internal class AgentDockWebServer : Disposable {
         val html = AssetLoader.loadAndInlineAssets(javaClass)
             .replaceFirst("<title>Agent Dock</title>", "<title>${StringUtil.escapeXmlEntities(project.name)}</title>")
         val end = html.lastIndexOf("</body>")
-        val bridge = "<script>window.addEventListener('load', function() {\n${BridgeScripts.browserBridge()}\n});</script>"
+        // Register unloading before deferred module scripts so their pagehide handlers send with keepalive.
+        val bridge = "<script>window.__agentDockUnloading=false;" +
+            "addEventListener('pagehide',function(){window.__agentDockUnloading=true;});" +
+            "addEventListener('pageshow',function(){window.__agentDockUnloading=false;});" +
+            "addEventListener('load',function(){\n${BridgeScripts.browserBridge()}\n});</script>"
         return if (end < 0) html else html.substring(0, end) + bridge + html.substring(end)
     }
 
@@ -242,6 +268,9 @@ internal class AgentDockWebServer : Disposable {
         if (ProjectManager.getInstance().openProjects.first { it.name == project.name } === project) project.name
         else hashedPathName(project)
 
+    private fun findProject(name: String): Project? =
+        ProjectManager.getInstance().openProjects.firstOrNull { pathName(it) == name || hashedPathName(it) == name }
+
     /** Reaches the project also once it has become the first of its name. */
     private fun hashedPathName(project: Project): String = "${project.name}-${project.locationHash}"
 
@@ -255,13 +284,28 @@ internal class AgentDockWebServer : Disposable {
     }
 
     private fun respond(exchange: HttpExchange, status: Int, body: String = "", type: String = "text/plain; charset=utf-8") {
-        var bytes = body.toByteArray(Charsets.UTF_8)
-        if (bytes.isEmpty()) {
-            exchange.sendResponseHeaders(status, -1)
+        respondBytes(exchange, status, body.toByteArray(Charsets.UTF_8), type, allowGzip = true)
+    }
+
+    private fun respondBytes(
+        exchange: HttpExchange,
+        status: Int,
+        rawBytes: ByteArray,
+        type: String,
+        allowGzip: Boolean = type.startsWith("text/") || type.contains("javascript") || type.contains("json") || type.contains("svg"),
+    ) {
+        if (rawBytes.isEmpty()) {
+            if (status == 200) {
+                exchange.responseHeaders.set("Content-Type", type)
+                exchange.sendResponseHeaders(status, 0)
+            } else {
+                exchange.sendResponseHeaders(status, -1)
+            }
             return
         }
+        var bytes = rawBytes
         // The page inlines all of its assets, which a phone loads again after every reconnect.
-        if (exchange.requestHeaders.getFirst("Accept-Encoding").orEmpty().contains("gzip")) {
+        if (allowGzip && exchange.requestHeaders.getFirst("Accept-Encoding").orEmpty().contains("gzip")) {
             bytes = ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(bytes) } }.toByteArray()
             exchange.responseHeaders.set("Content-Encoding", "gzip")
         }
@@ -284,6 +328,8 @@ internal class AgentDockWebServer : Disposable {
         private const val TOO_MANY_FAILURES =
             "Too many wrong access codes. Try again within an hour, or turn Browser Access off and on in the Agent Dock settings."
         private const val HTML = "text/html; charset=utf-8"
+        private const val FILE_HOST = "127.0.0.1"
+        private val FILE_PATH = Regex("/([^/]+)/file/(.+)")
         private val PAGE_PATH = Regex("/(.+)/(\\w*)")
 
         fun getInstance(): AgentDockWebServer = ApplicationManager.getApplication().getService(AgentDockWebServer::class.java)

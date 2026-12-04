@@ -1,5 +1,6 @@
 package agentdock.acp
 
+import com.intellij.ide.BrowserUtil
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.fileTypes.FileTypeManager
@@ -284,7 +285,8 @@ internal fun AcpBridge.installMiscQueries() {
             val obj = Json.parseToJsonElement(payload).jsonObject
             OpenFileRequest(
                 filePath = obj["filePath"]?.jsonPrimitive?.content ?: "",
-                line = obj["line"]?.jsonPrimitive?.intOrNull ?: -1
+                line = obj["line"]?.jsonPrimitive?.intOrNull ?: -1,
+                osDefault = obj["osDefault"]?.jsonPrimitive?.booleanOrNull ?: false
             )
         }.getOrNull()
 
@@ -395,7 +397,8 @@ private data class UndoAllFilesRequest(
 
 private data class OpenFileRequest(
     val filePath: String,
-    val line: Int
+    val line: Int,
+    val osDefault: Boolean = false
 )
 
 private data class RankedFileSearchItem(
@@ -448,7 +451,13 @@ private fun imageMimeType(fileName: String): String? {
 private fun AcpBridge.openRequestedFile(request: OpenFileRequest): Boolean {
     return runCatching {
         val resolved = LocalFilePathPolicy.resolve(service.project, request.filePath)
-        val vf = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(File(resolved.canonicalPath))
+        val ioFile = File(resolved.canonicalPath)
+        if (request.osDefault) {
+            if (!ioFile.exists()) return false
+            BrowserUtil.browse(ioFile.toURI().toString())
+            return true
+        }
+        val vf = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(ioFile)
             ?.takeIf { it.exists() }
             ?: return false
 

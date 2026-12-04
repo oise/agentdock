@@ -45,13 +45,17 @@ export function FormDialog({
     };
   }, [isOpen]);
 
-  if (!isOpen || !container) return null;
+  if (!isOpen) return null;
+  const portalTarget = container ?? document.getElementById('app-content') ?? document.body;
 
-  // In flow inside the section popup modal layer, so the popup grows to fit the dialog. A press beside the dialog closes
-  // it; a press, unlike a click, does not count a text selection dragged out of a field.
+  // In flow inside the section popup modal layer, so the popup grows to fit the dialog; standalone dialogs overlay the
+  // main content area. A press beside the dialog closes it; a press, unlike a click, does not count a text selection
+  // dragged out of a field.
   return createPortal(
     <div
-      className="flex min-h-0 min-w-0 flex-1 items-center justify-center px-4 py-10"
+      className={container
+        ? 'flex min-h-0 min-w-0 flex-1 items-center justify-center px-4 py-10'
+        : 'absolute inset-0 z-[100] flex items-center justify-center p-4'}
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -92,6 +96,6 @@ export function FormDialog({
         ) : null}
       </div>
     </div>,
-    container
+    portalTarget
   );
 }

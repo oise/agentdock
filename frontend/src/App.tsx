@@ -54,10 +54,6 @@ function App() {
   const [detailsWidth, setDetailsWidth] = useState(280);
   const [detailsHidden, setDetailsHidden] = useState(false);
   const [detailsElement, setDetailsElement] = useState<HTMLElement | null>(null);
-  const details = useMemo(
-    () => detailsElement ? { element: detailsElement, hidden: detailsHidden } : null,
-    [detailsElement, detailsHidden]
-  );
   const [visibilityAnimating, setVisibilityAnimating] = useState(false);
   const visibilityAnimationTimerRef = useRef<number>();
 
@@ -339,7 +335,7 @@ function App() {
       <div className="flex min-h-0 min-w-0 flex-1">
         <div id="app-content" ref={appContentRef} data-wide={contentWide || undefined} className="flex-1 relative min-h-0 min-w-0">
           {/* Chat tabs stay mounted so their sessions and UI state are preserved. */}
-          <DetailsSidebarContext.Provider value={details}>
+          <DetailsSidebarContext.Provider value={detailsElement}>
           {tabs.map((tab) => {
             const isTabActive = tab.id === activeTabId;
 
@@ -399,7 +395,7 @@ function App() {
             {/* The active chat fills it with sections, each only while it has data. */}
             <div
               ref={setDetailsElement}
-              className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overflow-x-hidden px-3.5 py-3 text-ide-small"
+              className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overflow-x-hidden px-3.5 py-3 text-ide-small"
             />
           </SidebarFrame>
         ) : null}

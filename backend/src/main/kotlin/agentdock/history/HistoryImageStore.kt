@@ -43,11 +43,7 @@ internal object HistoryImageStore {
         fun storeImage(image: JsonObject): JsonObject {
             val inline = (image["data"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }
             val name = if (inline != null) {
-                val extension = imageExtensions[(image["mimeType"] as? JsonPrimitive)?.contentOrNull] ?: return image
-                // The data may also be a data URL.
-                val bytes = runCatching { Base64.getDecoder().decode(inline.substringAfter("base64,")) }.getOrNull()
-                    ?: return image
-                "${sha256(bytes)}.$extension".also { name -> writeIfMissing(File(dir, name)) { bytes } }
+                storeInlineImage(dir, (image["mimeType"] as? JsonPrimitive)?.contentOrNull, inline) ?: return image
             } else {
                 val (sourceConversationId, storedName) = parseRef(image[STORED_IMAGE_KEY]) ?: return image
                 if (sourceConversationId != conversationId) writeIfMissing(File(dir, storedName)) {
@@ -69,6 +65,35 @@ internal object HistoryImageStore {
             })
         })
         return stored to used
+    }
+
+    /** Moves inline `data:` image bookmarks into [conversationId]'s images dir; returns updated bookmarks and `id -> ref`. */
+    fun storeBookmarkImages(projectPath: String, conversationId: String, bookmarks: List<JsonObject>): Pair<List<JsonObject>, Map<String, String>> {
+        val dir = HistoryStorage.conversationImagesDir(projectPath, conversationId)
+        val storedTargets = linkedMapOf<String, String>()
+        val updated = bookmarks.map { bookmark ->
+            val target = (bookmark["target"] as? JsonPrimitive)?.contentOrNull
+            if ((bookmark["kind"] as? JsonPrimitive)?.contentOrNull != "image" || target == null || !target.startsWith("data:")) return@map bookmark
+            val mimeType = target.removePrefix("data:").substringBefore(';').substringBefore(',').lowercase()
+            val name = storeInlineImage(dir, mimeType, target) ?: return@map bookmark
+            val ref = "$conversationId/$name"
+            (bookmark["id"] as? JsonPrimitive)?.contentOrNull?.let { storedTargets[it] = ref }
+            JsonObject(bookmark + ("target" to JsonPrimitive(ref)))
+        }
+        return updated to storedTargets
+    }
+
+    /** File names of stored images referenced anywhere in [dataFile]. */
+    fun referencedImageNames(dataFile: File): Set<String> =
+        if (dataFile.isFile) fileNamePattern.findAll(dataFile.readText()).mapTo(hashSetOf()) { it.value } else emptySet()
+
+    /** File names in [conversationId]'s images directory referenced by [bookmarks]. */
+    fun bookmarkImageNames(conversationId: String, bookmarks: List<JsonObject>): List<String> {
+        return bookmarks.mapNotNull { bookmark ->
+            if ((bookmark["kind"] as? JsonPrimitive)?.contentOrNull != "image") return@mapNotNull null
+            val (refConversationId, name) = parseRef(bookmark["target"]) ?: return@mapNotNull null
+            if (refConversationId == conversationId) name else null
+        }
     }
 
     /** Deletes the conversation's image files that its data does not use, and the directory once none is left. */
@@ -115,6 +140,14 @@ internal object HistoryImageStore {
             HistoryStorage.requireSafeConversationId(ref.substringBefore('/'))
         }.getOrNull() ?: return null
         return conversationId to name
+    }
+
+    private fun storeInlineImage(dir: File, mimeType: String?, inline: String): String? {
+        val extension = imageExtensions[mimeType] ?: return null
+        // The data may also be a data URL.
+        val bytes = runCatching { Base64.getDecoder().decode(inline.substringAfter("base64,")) }.getOrNull()
+            ?: return null
+        return "${sha256(bytes)}.$extension".also { name -> writeIfMissing(File(dir, name)) { bytes } }
     }
 
     private fun writeIfMissing(file: File, bytes: () -> ByteArray?) {

@@ -42,13 +42,14 @@ export function restoreComposerContent(
   editor: LexicalEditor,
   inputValue: string,
   attachments: ChatAttachment[],
-  onUpdate?: () => void
+  onUpdate?: () => void,
+  selectEnd = true
 ) {
   editor.update(() => {
     const root = $getRoot();
     root.clear();
     root.append(...$blockNodes(inputValue, attachmentsMap(attachments)));
-    root.selectEnd();
+    if (selectEnd) root.selectEnd();
   }, { onUpdate });
 }
 

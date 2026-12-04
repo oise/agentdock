@@ -3,6 +3,9 @@ package agentdock.bridge.frontend
 import agentdock.IdeTheme
 import agentdock.acp.AcpAudioPlayer
 import agentdock.acp.ideTerminalBridge
+import agentdock.rpc.AgentDockRpcApi
+import agentdock.rpc.BridgeCommand
+import agentdock.rpc.LocalBridgeHost
 import agentdock.rpc.TerminalCapability
 import agentdock.rpc.TerminalLaunchRequest
 import agentdock.rpc.UiMessage
@@ -15,14 +18,24 @@ import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.project.ProjectCloseListener
 import com.intellij.openapi.util.Disposer
+import com.intellij.platform.project.projectId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.util.concurrent.ConcurrentHashMap
 
 /** A page that can show the UI: [JcefUi] or [WebUi]. Only one of a project's pages shows it at a time. */
 internal interface UiSink {
@@ -67,16 +80,24 @@ internal class FrontendBridge(
      */
     @Volatile
     private var uiWorkspace = ""
+    /** Conversations whose notes were saved directly after the last [uiWorkspace] snapshot. */
+    private val savedNotesSinceWorkspace = ConcurrentHashMap.newKeySet<String>()
 
     fun install() {
         installLocalCommands()
         audioInput.install()
         audioOutput.install()
-        ApplicationManager.getApplication().messageBus.connect(this).subscribe(LafManagerListener.TOPIC, LafManagerListener {
+        val bus = ApplicationManager.getApplication().messageBus.connect(this)
+        bus.subscribe(LafManagerListener.TOPIC, LafManagerListener {
             eval(IdeTheme.generateCssUpdateScript())
             eval(jsCallback("__onThemeChanged"))
             val theme = (if (IdeTheme.isDarkTheme()) "dark" else "light").jsStringLiteral()
             eval(jsCallback("__agentDockInvoke", "'themeChanged'", theme))
+        })
+        bus.subscribe(ProjectCloseListener.TOPIC, object : ProjectCloseListener {
+            override fun projectClosing(project: Project) {
+                if (project == this@FrontendBridge.project) flushDirtyNotes()
+            }
         })
         connection.open()
     }
@@ -132,6 +153,10 @@ internal class FrontendBridge(
         val payload = (parsed["p"] as? JsonPrimitive)?.content.orEmpty()
 
         if (from.handleLocally(name, payload) || from !== sink || commands.handleLocally(name, payload)) return
+        if (name == "saveConversationNotes") {
+            runCatching { Json.parseToJsonElement(payload).jsonObject["conversationId"]?.jsonPrimitive?.contentOrNull }
+                .getOrNull()?.let(savedNotesSinceWorkspace::add)
+        }
         connection.invokeCommand(name, payload)
     }
 
@@ -169,7 +194,14 @@ internal class FrontendBridge(
 
         commands.register("openUrl", ::openUrl)
 
-        commands.register("saveUiWorkspace") { json -> uiWorkspace = json }
+        if (LocalBridgeHost.getInstanceOrNull(project) == null) {
+            commands.register("openFile", ::openRemoteFile)
+        }
+
+        commands.register("saveUiWorkspace") { json ->
+            uiWorkspace = json
+            savedNotesSinceWorkspace.clear()
+        }
         commands.register("loadUiWorkspace") {
             eval(jsCallback("__onUiWorkspace", uiWorkspace.jsStringLiteral()))
         }
@@ -191,6 +223,61 @@ internal class FrontendBridge(
         ApplicationManager.getApplication().invokeLater({
             runCatching { BrowserUtil.browse(url) }
         }, ModalityState.any())
+    }
+
+    private fun openRemoteFile(payload: String) {
+        val obj = runCatching { Json.parseToJsonElement(payload).jsonObject }.getOrNull() ?: return
+        val filePath = obj["filePath"]?.jsonPrimitive?.content.orEmpty()
+        if (filePath.isBlank()) return
+        val osDefault = obj["osDefault"]?.jsonPrimitive?.booleanOrNull ?: false
+        if (!osDefault) {
+            connection.invokeCommand("openFile", payload)
+            return
+        }
+        val fallbackPayload = JsonObject(obj + ("osDefault" to JsonPrimitive(false))).toString()
+        if (!FrontendSettings.current.browserAccessEnabled) {
+            connection.invokeCommand("openFile", fallbackPayload)
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val relativePath = runCatching {
+                AgentDockRpcApi.getInstance().resolveProjectRelativePath(project.projectId(), filePath)
+            }.getOrNull()
+            val url = relativePath?.let { AgentDockWebServer.getInstance().fileAddress(project, it) }
+            if (url != null) openUrl(url) else connection.invokeCommand("openFile", fallbackPayload)
+        }
+    }
+
+    private fun flushDirtyNotes() {
+        val raw = uiWorkspace
+        if (raw.isBlank()) return
+        val root = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return
+        val chatStates = root["chatStates"] as? JsonObject ?: return
+        val projectPaths = (root["chats"] as? JsonArray).orEmpty().mapNotNull { entry ->
+            val chat = entry as? JsonObject ?: return@mapNotNull null
+            val id = chat["conversationId"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            val path = (chat["historySession"] as? JsonObject)?.get("projectPath")?.jsonPrimitive?.contentOrNull
+            path?.takeIf { it.isNotBlank() }?.let { id to it }
+        }.toMap()
+        val pending = chatStates.entries.mapNotNull { (conversationId, value) ->
+            if (conversationId in savedNotesSinceWorkspace) return@mapNotNull null
+            val state = value as? JsonObject ?: return@mapNotNull null
+            if (state["notesDirty"]?.jsonPrimitive?.booleanOrNull != true) return@mapNotNull null
+            if (state["notesPersisted"]?.jsonPrimitive?.booleanOrNull != true) return@mapNotNull null
+            val attachments = (state["notesAttachments"] as? JsonArray).orEmpty()
+                .filter { (it as? JsonObject)?.get("isInline")?.jsonPrimitive?.booleanOrNull != false }
+            val bookmarks = (state["notesBookmarks"] as? JsonArray) ?: JsonArray(emptyList())
+            val payload = buildJsonObject {
+                projectPaths[conversationId]?.let { put("projectPath", it) }
+                put("conversationId", conversationId)
+                put("text", state["notesText"]?.jsonPrimitive?.contentOrNull.orEmpty())
+                put("attachments", JsonArray(attachments))
+                put("bookmarks", bookmarks)
+            }
+            savedNotesSinceWorkspace.add(conversationId)
+            BridgeCommand("saveConversationNotes", payload.toString())
+        }
+        connection.flushOnClose(pending)
     }
 
     override fun dispose() {

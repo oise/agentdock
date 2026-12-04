@@ -33,9 +33,10 @@ import {
 import {useAgentRuntimeOptions} from './chatSession/useAgentRuntimeOptions';
 import {useAvailableCommands} from './chatSession/useAvailableCommands';
 import {useBufferedMessageChunks} from './chatSession/useBufferedMessageChunks';
-import {asQueuedPrompt, usePromptQueue} from './chatSession/usePromptQueue';
+import {usePromptQueue, asQueuedPrompt} from './chatSession/usePromptQueue';
 import {QueuePromptDraft} from './chatSession/promptQueueTypes';
 import {useElicitationRequests} from './chatSession/useElicitationRequests';
+import {useConversationNotes} from './useConversationNotes';
 
 const EMPTY_ADAPTER_NAMES: string[] = [];
 // The backend always reports a terminal status for a session start within its own
@@ -761,6 +762,17 @@ export function useChatSession({
     initialItems: restoredState?.queuedPrompts,
   });
 
+  const hasCompletedPrompt = Boolean(historySession)
+    || historyMessages.length > 0
+    || liveMessages.some((message) => message.role === 'assistant' && message.metaComplete);
+
+  const notes = useConversationNotes({
+    conversationId,
+    projectPath: historySession?.projectPath,
+    hasCompletedPrompt,
+    restoredNotes: restored ? restoredState : undefined,
+  });
+
   const workspaceStateRef = useRef<ChatWorkspaceState>();
   workspaceStateRef.current = {
     inputValue,
@@ -770,6 +782,11 @@ export function useChatSession({
     approvalMode,
     configValues,
     queuedPrompts,
+    notesText: notes.text,
+    notesAttachments: notes.attachments,
+    notesBookmarks: notes.bookmarks,
+    notesDirty: notes.dirty,
+    notesPersisted: notes.persisted,
   };
   useEffect(() => uiWorkspace.registerChat(conversationId, () => {
     const state = workspaceStateRef.current!;
@@ -777,7 +794,19 @@ export function useChatSession({
     // The agent has not received the held prompt, so the UI that continues the chat sends it.
     return pending ? { ...state, queuedPrompts: [asQueuedPrompt(pending.draft), ...state.queuedPrompts] } : state;
   }), [conversationId]);
-  useEffect(uiWorkspace.changed, [inputValue, attachments, scheduleEnabled, scheduledAt, approvalMode, configValues]);
+  useEffect(uiWorkspace.changed, [
+    inputValue,
+    attachments,
+    scheduleEnabled,
+    scheduledAt,
+    approvalMode,
+    configValues,
+    notes.text,
+    notes.attachments,
+    notes.bookmarks,
+    notes.dirty,
+    notes.persisted,
+  ]);
   useEffect(uiWorkspace.saveSoon, [queuedPrompts, isSending]);
 
   const editQueuedPrompt = useCallback((id: string) => {
@@ -931,6 +960,7 @@ export function useChatSession({
     availableCommands,
     acpSessionId,
     adapterDisplayName,
-    adapterIconPath: resolvedSelectedAgent?.iconPath || ''
+    adapterIconPath: resolvedSelectedAgent?.iconPath || '',
+    notes
   };
 }

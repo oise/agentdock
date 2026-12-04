@@ -5,8 +5,6 @@ import { UsageRing } from '../../usage/shared/UsageRing';
 interface ContextUsageIndicatorProps {
   used?: number;
   size?: number;
-  /** Shows the details without the indicator. */
-  detailed?: boolean;
 }
 
 function formatCompactTokens(value?: number): string {
@@ -17,25 +15,25 @@ function formatCompactTokens(value?: number): string {
   return `${parseFloat((value / 1000000).toFixed(1))}m`;
 }
 
-export function ContextUsageIndicator({ used, size, detailed }: ContextUsageIndicatorProps) {
+export function ContextUsageIndicator({ used, size }: ContextUsageIndicatorProps) {
   if (used === undefined || size === undefined || size <= 0) return null;
 
   const percentUsed = Math.max(0, Math.min(100, Math.round((used / size) * 100)));
-  const details = (
-    <UsageMetricRow
-      label="Context window"
-      percent={percentUsed}
-      meta={`${formatCompactTokens(used)} / ${formatCompactTokens(size)} tokens`}
-      kind="context"
-    />
-  );
-  if (detailed) return details;
 
   return (
     <div className="min-w-0 flex-1 max-w-max">
       <Tooltip
         className="h-full"
-        content={<div className="w-56 pt-1">{details}</div>}
+        content={
+          <div className="w-56 pt-1">
+            <UsageMetricRow
+              label="Context window"
+              percent={percentUsed}
+              meta={`${formatCompactTokens(used)} / ${formatCompactTokens(size)} tokens`}
+              kind="context"
+            />
+          </div>
+        }
       >
         <button
           aria-label={`Context window: ${percentUsed}% used`}

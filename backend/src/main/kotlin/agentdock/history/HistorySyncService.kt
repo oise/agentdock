@@ -354,6 +354,8 @@ internal object HistorySyncService {
                 file.isDirectory && name.endsWith(HistoryStorage.CONVERSATION_IMAGES_DIR_SUFFIX) ->
                     name.removeSuffix(HistoryStorage.CONVERSATION_IMAGES_DIR_SUFFIX)
                 !file.isFile -> return@forEach
+                name.endsWith(HistoryStorage.CONVERSATION_NOTES_FILE_SUFFIX) ->
+                    name.removeSuffix(HistoryStorage.CONVERSATION_NOTES_FILE_SUFFIX)
                 name.endsWith(".json") -> name.removeSuffix(".json")
                 name.endsWith(".transcript.txt") -> name.removeSuffix(".transcript.txt")
                 name.endsWith(".search.txt") -> name.removeSuffix(".search.txt")

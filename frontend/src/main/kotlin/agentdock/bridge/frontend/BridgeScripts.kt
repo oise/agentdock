@@ -98,6 +98,8 @@ internal object BridgeScripts {
             window.__updateHistoryConversations = function(payload) { invoke('updateHistoryConversations', JSON.stringify(payload)); };
             window.__renameHistoryGroup = function(payload) { invoke('renameHistoryGroup', JSON.stringify(payload)); };
             window.__searchHistoryConversations = function(payload) { invoke('searchHistoryConversations', JSON.stringify(payload)); };
+            window.__loadConversationNotes = function(payload) { invoke('loadConversationNotes', JSON.stringify(payload)); };
+            window.__saveConversationNotes = function(payload) { invoke('saveConversationNotes', JSON.stringify(payload)); };
 
             window.__loadMcpServers = function() { invoke('loadMcpServers', ''); };
             window.__saveMcpServers = function(json) { invoke('saveMcpServers', json); };
@@ -156,13 +158,14 @@ internal object BridgeScripts {
             // A duplicated tab gets a copy of sessionStorage, so the ID is kept there only while the page is not shown.
             var id = sessionStorage.getItem('agentDockUiId') || crypto.randomUUID();
             sessionStorage.removeItem('agentDockUiId');
-            window.addEventListener('pagehide', function() { sessionStorage.setItem('agentDockUiId', id); });
-            window.addEventListener('pageshow', function() { sessionStorage.removeItem('agentDockUiId'); });
             var query = 'c=' + encodeURIComponent(id);
             var shown = false;
             var lost = false;
             var pending = [];
             var sending = false;
+            var postKeepalive = function(batch) {
+                fetch('commands?' + query, { method: 'POST', body: JSON.stringify(batch), keepalive: true }).catch(function() { });
+            };
             var send = function() {
                 if (sending || pending.length === 0) return;
                 sending = true;
@@ -186,7 +189,14 @@ internal object BridgeScripts {
                     .catch(function() { })
                     .then(function() { saving = false; saveWorkspace(); });
             };
+            window.addEventListener('pagehide', function() {
+                sessionStorage.setItem('agentDockUiId', id);
+                if (pending.length > 0) { postKeepalive(pending); pending = []; }
+                if (workspace !== null) { postKeepalive([{ n: 'saveUiWorkspace', p: workspace }]); workspace = null; }
+            });
+            window.addEventListener('pageshow', function() { sessionStorage.removeItem('agentDockUiId'); });
             window.__agentDockInvoke = function(name, payload) {
+                if (window.__agentDockUnloading) return postKeepalive([{ n: name, p: payload }]);
                 if (name === 'saveUiWorkspace') {
                     workspace = payload;
                     return saveWorkspace();

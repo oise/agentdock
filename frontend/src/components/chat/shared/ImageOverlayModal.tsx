@@ -18,6 +18,8 @@ export const ImageOverlayModal: React.FC<ImageOverlayModalProps> = ({ src, onClo
   const containerRef = useRef<HTMLDivElement>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
   const timerRef = useRef<number | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   const flashStatus = useCallback((next: Exclude<ActionStatus, null>) => {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
@@ -34,7 +36,7 @@ export const ImageOverlayModal: React.FC<ImageOverlayModalProps> = ({ src, onClo
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.preventDefault();
-      onClose();
+      onCloseRef.current();
     };
     window.addEventListener('keydown', onKeyDown);
 
@@ -44,7 +46,7 @@ export const ImageOverlayModal: React.FC<ImageOverlayModalProps> = ({ src, onClo
       window.removeEventListener('keydown', onKeyDown);
       prevFocusRef.current?.focus();
     };
-  }, [src, onClose]);
+  }, [src]);
 
   const handleCopy = useCallback(async () => {
     if (!src || !navigator.clipboard?.write || typeof ClipboardItem === 'undefined') return;

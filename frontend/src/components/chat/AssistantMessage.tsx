@@ -6,7 +6,7 @@ import { WorkingBlock } from './blocks/WorkingBlock';
 import { Tooltip } from './shared/Tooltip';
 import { PopupMenu, popupMenuActions, type PopupMenuAction } from '../ui/PopupMenu';
 import { stopSpeech, toggleSpeech, useSpeechState } from '../audio/speechOutput';
-import { Copy, EllipsisVertical, GitFork, Square, Volume2, VolumeX } from 'lucide-react';
+import { Bookmark, Copy, EllipsisVertical, GitFork, Square, Volume2, VolumeX } from 'lucide-react';
 
 interface AssistantMessageProps {
   message: Message;
@@ -15,6 +15,8 @@ interface AssistantMessageProps {
   agentIconPath?: string;
   isActivePrompt?: boolean;
   onFork?: () => void;
+  isPromptBookmarked?: boolean;
+  onTogglePromptBookmark?: () => void;
 }
 
 function formatDuration(seconds?: number): string | null {
@@ -83,7 +85,16 @@ function groupAssistantBlocks(blocks: RichContentBlock[]) {
   return groups;
 }
 
-export const AssistantMessage = memo(({ message, onImageClick, hasFollowingMessage, agentIconPath, isActivePrompt = false, onFork }: AssistantMessageProps) => {
+export const AssistantMessage = memo(({
+  message,
+  onImageClick,
+  hasFollowingMessage,
+  agentIconPath,
+  isActivePrompt = false,
+  onFork,
+  isPromptBookmarked = false,
+  onTogglePromptBookmark,
+}: AssistantMessageProps) => {
   const contentBlocks = message.contentBlocks?.length ? message.contentBlocks : message.blocks;
   const copyText = contentBlocks?.length
     ? contentBlocks.filter(isTextBlock).map((block) => block.text).join('\n\n')
@@ -99,6 +110,11 @@ export const AssistantMessage = memo(({ message, onImageClick, hasFollowingMessa
   // The menu opens upwards, so the most used action comes last, next to the button.
   const actions: PopupMenuAction[] = [
     ...(onFork ? [{ label: 'Fork from here', icon: <GitFork size={12} aria-hidden="true" />, onClick: onFork }] : []),
+    ...(onTogglePromptBookmark ? [{
+      label: isPromptBookmarked ? 'Remove bookmark' : 'Bookmark prompt',
+      icon: <Bookmark size={12} aria-hidden="true" />,
+      onClick: onTogglePromptBookmark,
+    }] : []),
     ...(copyText && speechState.status !== 'unavailable' ? [{
       label: speechState.status === 'speaking' ? 'Stop reading' : 'Read aloud',
       icon: speechState.status === 'speaking' ? <Square size={12} aria-hidden="true" /> : <Volume2 size={12} aria-hidden="true" />,

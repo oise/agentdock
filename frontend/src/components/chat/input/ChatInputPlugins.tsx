@@ -9,10 +9,13 @@ import {
   $getSelection,
   $isElementNode,
   $isLineBreakNode,
+  $isNodeSelection,
   $isParagraphNode,
   $isRangeSelection,
   $isTextNode,
   COMMAND_PRIORITY_HIGH,
+  COPY_COMMAND,
+  CUT_COMMAND,
   KEY_BACKSPACE_COMMAND,
   COMMAND_PRIORITY_CRITICAL,
   FORMAT_TEXT_COMMAND,
@@ -27,7 +30,9 @@ import { $isListItemNode, $isListNode } from '@lexical/list';
 import { $createImageNode, ImageNode } from './ImageNode';
 import { ReferenceNode, $createReferenceNode, $isReferenceNode, type ReferenceKind } from './ReferenceNode';
 import { ChatAttachment, RichContentBlock } from '../../../types/chat';
-import { pastedPrompt, PROMPT_MIME, withStoredImageData } from '../../../utils/promptClipboard';
+import { plainTextFromBlocks } from '../../../hooks/chatSession/messageBasics';
+import { buildPromptBlocks } from '../../../hooks/chatSession/promptBlocks';
+import { copyablePromptBlocks, pastedPrompt, PROMPT_MIME, withStoredImageData } from '../../../utils/promptClipboard';
 import { markdownFromHtmlLists, TYPED_LIST_MARKER } from '../shared/markdownLists';
 import { $applyTypedListMarker, $insertComposerText, $selectedListItem, restoreComposerContent } from './composerContent';
 
@@ -75,7 +80,13 @@ export function AttachmentsSyncPlugin({ attachments, onAttachmentsChange }: {
   return null;
 }
 
-function insertPrompt(editor: LexicalEditor, blocks: RichContentBlock[], attachments: ChatAttachment[], onAttachmentsChange: (items: ChatAttachment[]) => void) {
+function insertPrompt(
+  editor: LexicalEditor,
+  blocks: RichContentBlock[],
+  attachments: ChatAttachment[],
+  onAttachmentsChange: (items: ChatAttachment[]) => void,
+  inlineOnly = false
+) {
   let text = '';
   const added: ChatAttachment[] = [];
 
@@ -91,8 +102,9 @@ function insertPrompt(editor: LexicalEditor, blocks: RichContentBlock[], attachm
       added.push(quoteAttachment(id, block.quote));
       text += `[quote-${id}]`;
     } else if (block.type === 'image' || block.type === 'audio' || block.type === 'video' || block.type === 'file') {
+      if (inlineOnly && block.type !== 'image') continue;
       const id = crypto.randomUUID();
-      const isInline = block.type === 'image' && block.isInline !== false;
+      const isInline = block.type === 'image' && (inlineOnly || block.isInline !== false);
       added.push({
         id,
         name: block.type === 'file' ? block.name : block.type === 'video' ? block.name || 'video' : block.type === 'image' ? 'Image' : 'audio',
@@ -110,9 +122,52 @@ function insertPrompt(editor: LexicalEditor, blocks: RichContentBlock[], attachm
   if (text) editor.update(() => $insertComposerText(text, next));
 }
 
-export function PasteLogPlugin({ attachments, onAttachmentsChange }: {
+const PLACEHOLDER_REGEX = /\[(?:image|code-ref|quote)-([a-z0-9-]+)]/g;
+
+export function CopyCutPlugin({ attachments }: { attachments: ChatAttachment[] }) {
+  const [editor] = useLexicalComposerContext();
+  const attachmentsRef = useRef(attachments);
+  attachmentsRef.current = attachments;
+
+  useEffect(() => {
+    const handle = (event: ClipboardEvent | KeyboardEvent | null, isCut: boolean): boolean => {
+      if (!(event instanceof ClipboardEvent) || !event.clipboardData) return false;
+      const selection = $getSelection();
+      if (!selection || ($isRangeSelection(selection) && selection.isCollapsed())) return false;
+      const hasChips = selection.getNodes().some((node) => node instanceof ImageNode || $isReferenceNode(node));
+      if (!hasChips) return false;
+
+      const rawText = selection.getTextContent();
+      const referencedIds = new Set(Array.from(rawText.matchAll(PLACEHOLDER_REGEX), (match) => match[1]));
+      const matched = attachmentsRef.current.filter((item) => item.isInline && referencedIds.has(item.id));
+      if (matched.length === 0) return false;
+
+      const blocks = buildPromptBlocks(rawText, matched) as RichContentBlock[];
+      event.clipboardData.setData('text/plain', plainTextFromBlocks(blocks, '[image]'));
+      event.clipboardData.setData(PROMPT_MIME, copyablePromptBlocks(blocks));
+      event.preventDefault();
+      if (isCut) {
+        if ($isRangeSelection(selection)) selection.removeText();
+        else if ($isNodeSelection(selection)) selection.getNodes().forEach((node) => node.remove());
+      }
+      return true;
+    };
+
+    const stopCopy = editor.registerCommand(COPY_COMMAND, (event) => handle(event, false), COMMAND_PRIORITY_HIGH);
+    const stopCut = editor.registerCommand(CUT_COMMAND, (event) => handle(event, true), COMMAND_PRIORITY_HIGH);
+    return () => {
+      stopCopy();
+      stopCut();
+    };
+  }, [editor]);
+
+  return null;
+}
+
+export function PasteLogPlugin({ attachments, onAttachmentsChange, inlineOnly = false }: {
   attachments: ChatAttachment[];
   onAttachmentsChange: (items: ChatAttachment[]) => void;
+  inlineOnly?: boolean;
 }) {
   const [editor] = useLexicalComposerContext();
   const attachmentsRef = useRef(attachments);
@@ -128,7 +183,7 @@ export function PasteLogPlugin({ attachments, onAttachmentsChange }: {
         if (prompt) {
           event.preventDefault();
           void withStoredImageData(prompt).then((blocks) => {
-            if (editor.getRootElement()) insertPrompt(editor, blocks, attachmentsRef.current, onAttachmentsChange);
+            if (editor.getRootElement()) insertPrompt(editor, blocks, attachmentsRef.current, onAttachmentsChange, inlineOnly);
           });
           return true;
         }
@@ -169,7 +224,7 @@ export function PasteLogPlugin({ attachments, onAttachmentsChange }: {
       },
       COMMAND_PRIORITY_HIGH
     );
-  }, [editor, attachments, onAttachmentsChange]);
+  }, [editor, attachments, onAttachmentsChange, inlineOnly]);
 
   return null;
 }
@@ -582,19 +637,21 @@ export function LoadComposerDraftPlugin({
   revision,
   inputValue,
   attachments,
+  selectEnd = true,
 }: {
   revision: number;
   inputValue: string;
   attachments: ChatAttachment[];
+  selectEnd?: boolean;
 }) {
   const [editor] = useLexicalComposerContext();
-  const draftRef = useRef({ inputValue, attachments });
-  draftRef.current = { inputValue, attachments };
+  const draftRef = useRef({ inputValue, attachments, selectEnd });
+  draftRef.current = { inputValue, attachments, selectEnd };
 
   useEffect(() => {
     if (revision === 0) return;
     const draft = draftRef.current;
-    restoreComposerContent(editor, draft.inputValue, draft.attachments);
+    restoreComposerContent(editor, draft.inputValue, draft.attachments, undefined, draft.selectEnd);
   }, [editor, revision]);
 
   return null;

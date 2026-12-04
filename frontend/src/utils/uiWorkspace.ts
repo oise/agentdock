@@ -1,4 +1,4 @@
-import { ApprovalMode, ChatAttachment, ChatTab, PendingHandoffContext } from '../types/chat';
+import { ApprovalMode, ChatAttachment, ChatTab, ConversationBookmark, PendingHandoffContext } from '../types/chat';
 import { QueuedPrompt } from '../hooks/chatSession/promptQueueTypes';
 
 /** What only the page knows about a chat; the backend restores its conversation. */
@@ -11,6 +11,11 @@ export interface ChatWorkspaceState {
   configValues: Record<string, string>;
   /** A prompt still waiting for the agent to start comes first. */
   queuedPrompts: QueuedPrompt[];
+  notesText?: string;
+  notesAttachments?: ChatAttachment[];
+  notesBookmarks?: ConversationBookmark[];
+  notesDirty?: boolean;
+  notesPersisted?: boolean;
 }
 
 interface AppWorkspaceState {

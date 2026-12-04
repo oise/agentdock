@@ -2,18 +2,15 @@ import { Tooltip } from '../../chat/shared/Tooltip';
 import React from 'react';
 import { UsageRing } from '../shared/UsageRing';
 
-// The tooltip content refreshes its usage data when it is shown. Detailed shows the content without the indicator.
+// The tooltip content refreshes its usage data when it is shown.
 export function UsageIcon({
   children,
   percent,
-  detailed,
 }: {
   children: React.ReactNode;
   percent?: number | null;
-  detailed?: boolean;
 }) {
   if (percent === null || percent === undefined) return null;
-  if (detailed) return <>{children}</>;
 
   const displayLabel = `${Math.round(percent)}%`;
 

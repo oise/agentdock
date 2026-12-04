@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react';
 import { createPortal } from 'react-dom';
 import type { ConversationNotesController } from '../../hooks/useConversationNotes';
 import type { Message } from '../../types/chat';
+import { ConversationActivity } from './ConversationActivity';
 import { ConversationBookmarks } from './ConversationBookmarks';
 import { ConversationNotes } from './ConversationNotes';
 
@@ -23,6 +24,7 @@ export function SessionDetails({ conversationId, notes, prompts, onOpenPrompt, o
   if (!detailsElement || !isActive) return null;
   return createPortal(
     <>
+      <ConversationActivity prompts={prompts} onOpenPrompt={onOpenPrompt} />
       <ConversationBookmarks notes={notes} prompts={prompts} onOpenPrompt={onOpenPrompt} onOpenImage={onImageClick} />
       <div className="border-t border-border" />
       <ConversationNotes conversationId={conversationId} notes={notes} onImageClick={onImageClick} />

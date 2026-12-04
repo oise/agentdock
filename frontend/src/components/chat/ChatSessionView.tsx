@@ -278,11 +278,21 @@ export default function ChatSessionView({
   });
 
   const scrollToPromptRef = useRef<((promptNumber: number) => void) | null>(null);
+  const handleOpenPrompt = useCallback((promptNumber: number) => {
+    scrollToPromptRef.current?.(promptNumber);
+  }, []);
 
-  const prompts = useMemo(
-    () => messages.filter((message) => message.role === 'user'),
-    [messages],
-  );
+  // Keep the array identity stable across assistant streaming chunks so details sections do not re-render.
+  const previousPromptsRef = useRef<Message[]>([]);
+  const prompts = useMemo(() => {
+    const next = messages.filter((message) => message.role === 'user');
+    const prev = previousPromptsRef.current;
+    if (next.length === prev.length && next.every((message, index) => message === prev[index])) {
+      return prev;
+    }
+    previousPromptsRef.current = next;
+    return next;
+  }, [messages]);
 
   const bookmarkedPromptNumbers = useMemo(
     () => new Set(notes.bookmarks.map((item) => parsePromptTarget(item.target)).filter((n): n is number => n !== null)),
@@ -459,7 +469,7 @@ export default function ChatSessionView({
         conversationId={conversationId}
         notes={notes}
         prompts={prompts}
-        onOpenPrompt={(promptNumber) => scrollToPromptRef.current?.(promptNumber)}
+        onOpenPrompt={handleOpenPrompt}
         onImageClick={setPreviewImage}
       />
 

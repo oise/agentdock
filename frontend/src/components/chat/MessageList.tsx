@@ -3,8 +3,8 @@ import { useLayoutEffect, useRef, memo, useState, useMemo, useEffect, useCallbac
 import type { MutableRefObject, ReactNode } from 'react';
 import { Message, RichContentBlock, ExploringBlock, PlanBlock, AgentOption } from '../../types/chat';
 import { promptPreview } from '../../utils/promptBookmarks';
-import { UserMessage, formatPromptTime } from './UserMessage';
-import { AssistantMessage } from './AssistantMessage';
+import { UserMessage, formatPromptTime, userMessageImages } from './UserMessage';
+import { AssistantMessage, assistantMessageImages } from './AssistantMessage';
 import { ChatLoadingIndicator } from './ChatLoadingIndicator';
 import { Tooltip } from './shared/Tooltip';
 import { Button } from '../ui/Button';
@@ -51,11 +51,52 @@ function expandCutoffByPromptCount(messages: Message[], cutoffIndex: number, pro
   return nextCutoffIndex;
 }
 
+/** An image in the chat: its address, its message and its order among the same addresses in that message. */
+export interface ChatImage {
+  src: string;
+  messageId: string;
+  nth: number;
+}
+
+const messageImages = new WeakMap<Message, ChatImage[]>();
+
+/** The images of all [messages], also of those the list hides, in render order. */
+export function chatImages(messages: Message[]): ChatImage[] {
+  return messages.flatMap((message) => {
+    let images = messageImages.get(message);
+    if (!images) {
+      const counts = new Map<string, number>();
+      images = (message.role === 'assistant' ? assistantMessageImages(message) : userMessageImages(message)).map((src) => {
+        const nth = counts.get(src) ?? 0;
+        counts.set(src, nth + 1);
+        return { src, messageId: message.id, nth };
+      });
+      messageImages.set(message, images);
+    }
+    return images;
+  });
+}
+
+/** The chat image that [target], the clicked element, is or holds. */
+function clickedChatImage(target: Element | null, src: string): ChatImage | undefined {
+  const message = target?.closest<HTMLElement>('[data-message-id]');
+  for (let element = target; message && element && element !== message; element = element.parentElement) {
+    const img = element instanceof HTMLImageElement ? element : element.querySelector('img');
+    if (!img) continue;
+    const nth = Array.from(message.querySelectorAll('img'))
+      .filter((other) => other.getAttribute('src')?.trim() === src)
+      .indexOf(img);
+    return nth < 0 ? undefined : { src, messageId: message.dataset.messageId!, nth };
+  }
+  return undefined;
+}
+
 interface MessageListProps {
   footer?: ReactNode;
   messages: Message[];
   promptNavigationHoverOnly: boolean;
-  onImageClick: (src: string) => void;
+  // [image] is set when the image is one of chatImages.
+  onImageClick: (src: string, image?: ChatImage) => void;
   onCanMarkReadChange?: (canMarkRead: boolean) => void;
   isSending?: boolean;
   status?: string;
@@ -102,6 +143,9 @@ function MessageList({
     if (element) promptElementsRef.current.set(id, element);
     else promptElementsRef.current.delete(id);
   }, []);
+  const clickTargetRef = useRef<Element | null>(null);
+  const handleImageClick = useCallback((src: string) =>
+    onImageClick(src, clickedChatImage(clickTargetRef.current, src)), [onImageClick]);
   const followBottomRef = useRef(true);
   const firstShownIdRef = useRef<string>();
   const lastScrollTopRef = useRef(0);
@@ -577,6 +621,8 @@ function MessageList({
       <div
         ref={containerRef}
         onScroll={handleScroll}
+        // Tells handleImageClick which image the user clicked.
+        onClickCapture={(event) => { clickTargetRef.current = event.target as Element; }}
         onPointerDown={handlePointerDown}
         onWheel={handleWheel}
         onTouchStart={handleTouchStart}
@@ -612,8 +658,8 @@ function MessageList({
             return (
               <AssistantMessage 
                 key={message.id} 
-                message={message} 
-                onImageClick={onImageClick} 
+                message={message}
+                onImageClick={handleImageClick}
                 hasFollowingMessage={!isLast}
                 agentIconPath={resolvedAgentIconPath}
                 isActivePrompt={Boolean(isSending) && isLast && !message.metaComplete && status === 'prompting'}
@@ -630,7 +676,7 @@ function MessageList({
             <UserMessage
               key={message.id}
               message={message}
-              onImageClick={onImageClick}
+              onImageClick={handleImageClick}
               promptNumber={userPromptNumberById.get(message.id)}
               onElementChange={registerPromptElement}
               forceExpanded={search.currentMessageId === message.id}

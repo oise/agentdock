@@ -13,7 +13,7 @@ import { countEditChanges } from '../../../utils/editDiff';
 import { OtherActivity } from './OtherActivity';
 import { ToolOutputImage } from './ToolOutputImage';
 import { safeParseJson } from '../../../utils/toolCallUtils';
-import { extractToolCallImages, toolCallImageKey } from '../../../utils/toolCallImages';
+import { extractToolCallImages, ToolCallImage, toolCallImageKey } from '../../../utils/toolCallImages';
 import { chatFocusClassName } from '../shared/focusStyles';
 
 interface Props {
@@ -27,6 +27,17 @@ interface Props {
 // Entry kinds with their own activity rows; all other kinds render as OtherActivity.
 const ACTIVITY_KINDS = ['thinking', 'read', 'fetch', 'search', 'execute', 'edit', 'delete', 'move'];
 const CHANGE_KINDS = ['edit', 'delete', 'move'];
+
+function workingBlockEntries(blocks: Props['blocks']): ToolCallEntry[] {
+  return blocks.flatMap((block) => block.type === 'exploring' ? block.entries : [block.entry]);
+}
+
+// The images the block shows under its entries.
+export function workingBlockImages(blocks: Props['blocks']): ToolCallImage[] {
+  return workingBlockEntries(blocks)
+    .filter((entry) => !ACTIVITY_KINDS.includes(entry.kind ?? ''))
+    .flatMap((entry) => extractToolCallImages(safeParseJson(entry.rawJson)));
+}
 
 function buildLabel(entries: ToolCallEntry[], isStreaming: boolean): {
   text: string;
@@ -118,12 +129,10 @@ export const WorkingBlock: React.FC<Props> = ({ blocks, isOpen, isActivePrompt =
     }
   };
 
-  const entries = blocks.flatMap((block) => block.type === 'exploring' ? block.entries : [block.entry]);
+  const entries = workingBlockEntries(blocks);
   const isSingleNonThinking = entries.length === 1 && entries[0].kind !== 'thinking';
   const label = buildLabel(entries, isOpen);
-  const images = entries
-    .filter((entry) => !ACTIVITY_KINDS.includes(entry.kind ?? ''))
-    .flatMap((entry) => extractToolCallImages(safeParseJson(entry.rawJson)));
+  const images = workingBlockImages(blocks);
 
   const thumbnails = images.length > 0 && (
     <div className="flex flex-wrap items-start gap-2 pt-2">

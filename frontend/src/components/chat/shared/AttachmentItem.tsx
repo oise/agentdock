@@ -1,5 +1,6 @@
 import type * as React from 'react';
 import { openFile } from '../../../utils/openFile';
+import { imageDataSrc } from '../../../utils/toolCallImages';
 
 interface Attachment {
   id: string;
@@ -17,7 +18,7 @@ interface AttachmentItemProps {
 }
 
 export function AttachmentItem({ att, onRemove, onImageClick }: AttachmentItemProps) {
-  const imageSrc = att.imageSrc ?? (att.mimeType.startsWith('image/') && att.data ? `data:${att.mimeType};base64,${att.data}` : undefined);
+  const imageSrc = att.imageSrc ?? (att.mimeType.startsWith('image/') && att.data ? imageDataSrc(att.data, att.mimeType) : undefined);
   const isImage = Boolean(imageSrc);
   const isClickable = isImage || !!att.path;
 

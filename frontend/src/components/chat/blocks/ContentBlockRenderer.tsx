@@ -3,6 +3,7 @@ import { RichContentBlock } from '../../../types/chat';
 import { SubAgentBlock } from './SubAgentBlock';
 import { PlanBlockComponent } from './PlanBlock';
 import { MarkdownMessage } from '../MarkdownMessage';
+import { imageDataSrc } from '../../../utils/toolCallImages';
 
 interface Props {
   block: RichContentBlock;
@@ -28,7 +29,7 @@ export const ContentBlockRenderer: React.FC<Props> = ({ block, onImageClick, str
     case 'plan':
       return <PlanBlockComponent block={block} />;
     case 'image': {
-      const src = block.data.startsWith('data:') ? block.data : `data:${block.mimeType};base64,${block.data}`;
+      const src = imageDataSrc(block.data, block.mimeType);
       return (
         <div className="w-fit max-w-full mx-auto rounded-lg overflow-hidden">
           <img

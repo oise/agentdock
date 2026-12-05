@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { localImageUrl, storedImageUrl } from '../../../utils/imageUrls';
-import { ToolCallImage } from '../../../utils/toolCallImages';
+import { ToolCallImage, toolCallImageSrc } from '../../../utils/toolCallImages';
 
 interface Props {
   image: ToolCallImage;
@@ -8,11 +7,7 @@ interface Props {
 }
 
 export function ToolOutputImage({ image, onImageClick }: Props) {
-  const src = 'src' in image
-    ? image.src
-    : 'path' in image
-      ? localImageUrl(image.path)
-      : storedImageUrl(image.stored);
+  const src = toolCallImageSrc(image);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
   if (failedSrc === src) return null;

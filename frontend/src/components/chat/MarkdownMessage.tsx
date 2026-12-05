@@ -71,6 +71,15 @@ export function markdownHtml(content: string, shownImages?: ReadonlySet<string>,
   }
 }
 
+/** The addresses of the images [content] shows without a click, in order. */
+export function markdownImages(content: string): string[] {
+  if (!content.includes('![') && !/<img/i.test(content)) return [];
+  const template = document.createElement('template');
+  template.innerHTML = markdownHtml(content);
+  return Array.from(template.content.querySelectorAll('img'), (img) => img.getAttribute('src')?.trim() ?? '')
+    .filter(Boolean);
+}
+
 const codeBlockClassName = 'markdown-code-block';
 const codeCopySlotClassName = 'absolute right-2 top-2 z-10 opacity-0 transition-opacity duration-200 ease-out delay-0 group-hover:opacity-100 group-hover:delay-300 group-focus-within:opacity-100 group-focus-within:delay-0';
 

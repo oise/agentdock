@@ -1,52 +1,77 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Copy, Download, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Copy, Download, X } from 'lucide-react';
 import { Tooltip } from './Tooltip';
 
 interface ImageOverlayModalProps {
   src: string | null;
   onClose: () => void;
+  // The images to step through, of which [src] is the one at [index].
+  navigation?: { index: number; count: number; onNavigate: (index: number) => void };
 }
 
-type ActionStatus = 'copied' | 'downloaded' | null;
+type ActionStatus = 'copied' | 'downloaded';
 
 const overlayButtonClassName = 'flex h-8 w-8 items-center justify-center rounded bg-secondary text-foreground ' +
   'transition-colors hover:bg-hover hover:text-foreground focus:outline-none focus-visible:ring-2 ' +
   'focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-black';
 
-export const ImageOverlayModal: React.FC<ImageOverlayModalProps> = ({ src, onClose }) => {
-  const [status, setStatus] = useState<ActionStatus>(null);
+// An arrow at an end stays in place, invisible, so that the counter between the arrows stays centred.
+const navigationButtonClassName = 'flex h-8 w-8 items-center justify-center rounded opacity-70 transition-opacity ' +
+  'hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:invisible';
+
+export const ImageOverlayModal: React.FC<ImageOverlayModalProps> = ({ src, onClose, navigation }) => {
+  // The status belongs to the image it was set for.
+  const [status, setStatus] = useState<{ action: ActionStatus; src: string } | null>(null);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
   const timerRef = useRef<number | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const navigationRef = useRef(navigation);
+  navigationRef.current = navigation;
+  const isOpen = src !== null;
+  const shownStatus = status?.src === src ? status.action : null;
 
-  const flashStatus = useCallback((next: Exclude<ActionStatus, null>) => {
+  const flashStatus = useCallback((action: ActionStatus, imageSrc: string) => {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    setStatus(next);
+    setStatus({ action, src: imageSrc });
     timerRef.current = window.setTimeout(() => setStatus(null), 1800);
   }, []);
 
+  const navigate = useCallback((step: number) => {
+    const nav = navigationRef.current;
+    const index = nav ? nav.index + step : -1;
+    if (!nav || index < 0 || index >= nav.count) return false;
+    nav.onNavigate(index);
+    return true;
+  }, []);
+
   useEffect(() => {
-    setStatus(null);
-    if (!src) return;
+    if (!isOpen) return;
     prevFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const focusTimer = window.setTimeout(() => containerRef.current?.focus(), 0);
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      onCloseRef.current();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+      if (step === 0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (navigate(step)) e.preventDefault();
     };
     window.addEventListener('keydown', onKeyDown);
 
     return () => {
       window.clearTimeout(focusTimer);
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      setStatus(null);
       window.removeEventListener('keydown', onKeyDown);
       prevFocusRef.current?.focus();
     };
-  }, [src]);
+  }, [isOpen, navigate]);
 
   const handleCopy = useCallback(async () => {
     if (!src || !navigator.clipboard?.write || typeof ClipboardItem === 'undefined') return;
@@ -55,7 +80,7 @@ export const ImageOverlayModal: React.FC<ImageOverlayModalProps> = ({ src, onClo
         blob.type === 'image/png' ? blob : convertBlobToPng(blob)
       ));
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngPromise })]);
-      flashStatus('copied');
+      flashStatus('copied', src);
     } catch (err) {
       console.warn('[ImageOverlayModal] Copy failed:', err);
     }
@@ -72,7 +97,7 @@ export const ImageOverlayModal: React.FC<ImageOverlayModalProps> = ({ src, onClo
       link.rel = 'noopener';
       link.click();
       URL.revokeObjectURL(url);
-      flashStatus('downloaded');
+      flashStatus('downloaded', src);
     } catch (err) {
       console.warn('[ImageOverlayModal] Download failed:', err);
     }
@@ -87,8 +112,8 @@ export const ImageOverlayModal: React.FC<ImageOverlayModalProps> = ({ src, onClo
       aria-modal="true"
       aria-label="Image preview"
       tabIndex={-1}
-      className="absolute inset-0 z-[100] bg-black bg-opacity-50 flex items-center
-        justify-center p-8 cursor-zoom-out outline-none"
+      className={`absolute inset-0 z-[100] bg-black bg-opacity-50 flex items-center
+        justify-center px-8 pt-8 ${navigation ? 'pb-12' : 'pb-8'} cursor-zoom-out outline-none`}
       onClick={onClose}
     >
       <div
@@ -97,12 +122,12 @@ export const ImageOverlayModal: React.FC<ImageOverlayModalProps> = ({ src, onClo
       >
         <Tooltip content="Copy" variant="minimal">
           <button type="button" aria-label="Copy" className={overlayButtonClassName} onClick={handleCopy}>
-            {status === 'copied' ? <Check size={13} /> : <Copy size={16} />}
+            {shownStatus === 'copied' ? <Check size={13} /> : <Copy size={16} />}
           </button>
         </Tooltip>
         <Tooltip content="Download" variant="minimal">
           <button type="button" aria-label="Download" className={overlayButtonClassName} onClick={handleDownload}>
-            {status === 'downloaded' ? <Check size={14} /> : <Download size={16} />}
+            {shownStatus === 'downloaded' ? <Check size={14} /> : <Download size={16} />}
           </button>
         </Tooltip>
         <Tooltip content="Close" variant="minimal">
@@ -112,12 +137,32 @@ export const ImageOverlayModal: React.FC<ImageOverlayModalProps> = ({ src, onClo
         </Tooltip>
       </div>
 
-      <img
-        src={src}
-        draggable={false}
-        alt=""
-        className="max-h-full max-w-full min-h-0 min-w-0 object-contain rounded-lg"
-      />
+      {navigation && (
+        <div className="absolute bottom-1 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 text-xs tabular-nums
+          text-foreground cursor-default" onClick={(e) => e.stopPropagation()}>
+          <button type="button" aria-label="Previous image" className={navigationButtonClassName}
+            disabled={navigation.index === 0} onClick={() => navigate(-1)}>
+            <ChevronLeft size={16} />
+          </button>
+          <span>{navigation.index + 1} / {navigation.count}</span>
+          <button type="button" aria-label="Next image" className={navigationButtonClassName}
+            disabled={navigation.index === navigation.count - 1} onClick={() => navigate(1)}>
+            <ChevronRight size={16} />
+          </button>
+        </div>
+      )}
+
+      {failedSrc === src ? (
+        <div className="rounded bg-secondary px-3 py-2 text-sm text-foreground-secondary">Image unavailable</div>
+      ) : (
+        <img
+          src={src}
+          draggable={false}
+          alt=""
+          onError={() => setFailedSrc(src)}
+          className="max-h-full max-w-full min-h-0 min-w-0 object-contain rounded-lg"
+        />
+      )}
     </div>
   );
 };

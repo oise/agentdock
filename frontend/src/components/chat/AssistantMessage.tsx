@@ -1,8 +1,9 @@
 import { memo, useCallback, useEffect, useId, type MouseEvent } from 'react';
-import type { ExploringBlock, Message, RichContentBlock, TextBlock, ToolCallBlock } from '../../types/chat';
-import { MarkdownMessage } from './MarkdownMessage';
+import type { ExploringBlock, ImageBlock, Message, RichContentBlock, TextBlock, ToolCallBlock } from '../../types/chat';
+import { MarkdownMessage, markdownImages } from './MarkdownMessage';
 import { ContentBlockRenderer } from './blocks/ContentBlockRenderer';
-import { WorkingBlock } from './blocks/WorkingBlock';
+import { WorkingBlock, workingBlockImages } from './blocks/WorkingBlock';
+import { imageDataSrc, toolCallImageSrc } from '../../utils/toolCallImages';
 import { Tooltip } from './shared/Tooltip';
 import { PopupMenu, popupMenuActions, type PopupMenuAction } from '../ui/PopupMenu';
 import { stopSpeech, toggleSpeech, useSpeechState } from '../audio/speechOutput';
@@ -64,6 +65,17 @@ export function assistantMessageTexts(message: Message, markdownText: (source: s
     return message.blocks.filter((block) => !(block.type === 'image' && block.data)).map((block, index) => markdownText((block as any).text || '', index));
   }
   return message.content ? [markdownText(message.content, 0)] : [];
+}
+
+// Image addresses in render order, which the image preview steps through.
+export function assistantMessageImages(message: Message): string[] {
+  if (message.contentBlocks?.length) return message.contentBlocks.flatMap((block) => isWorkBlock(block)
+    ? workingBlockImages([block]).map(toolCallImageSrc)
+    : block.type === 'image' ? [imageDataSrc((block as ImageBlock).data, (block as ImageBlock).mimeType)]
+      : block.type === 'text' ? markdownImages((block as TextBlock).text) : []);
+  if (message.blocks?.length) return message.blocks.flatMap((block) => block.type === 'image' && block.data
+    ? [imageDataSrc(block.data, block.mimeType)] : markdownImages((block as any).text || ''));
+  return message.content ? markdownImages(message.content) : [];
 }
 
 function groupAssistantBlocks(blocks: RichContentBlock[]) {
@@ -148,7 +160,7 @@ export const AssistantMessage = memo(({
         <div className="flex flex-col gap-2 [&>.markdown-body]:my-0">
           {message.blocks.map((block, idx) => {
             if (block.type === 'image' && block.data) {
-              const src = `data:${block.mimeType || 'image/png'};base64,${block.data}`;
+              const src = imageDataSrc(block.data, block.mimeType);
               return (
                 <div key={idx}>
                   <img src={src} alt=""

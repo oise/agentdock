@@ -112,6 +112,17 @@ export function userMessageTexts(message: Message): string[] {
   return texts;
 }
 
+// Image addresses in render order, which the image preview steps through.
+export function userMessageImages(message: Message): string[] {
+  const { inline, trailing } = splitBlocks(message);
+  return [...inline, ...trailing].flatMap((block) => {
+    const file = block as FileBlock;
+    const src = block.type === 'image' ? imageBlockSrc(block as ImageBlock)
+      : block.type === 'file' && file.data && file.mimeType.startsWith('image/') ? imageDataSrc(file.data, file.mimeType) : null;
+    return src ? [src] : [];
+  });
+}
+
 export const UserMessage = memo(({ message, onImageClick, promptNumber, onElementChange, forceExpanded = false }: UserMessageProps) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isLargeContent, setIsLargeContent] = useState(false);

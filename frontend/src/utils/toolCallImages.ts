@@ -1,4 +1,4 @@
-import { toLocalImagePath } from './imageUrls';
+import { localImageUrl, storedImageUrl, toLocalImagePath } from './imageUrls';
 
 const IMAGE_PATH = /\.(png|jpe?g|gif|webp|bmp|svg)(?:$|[?#])/i;
 
@@ -8,6 +8,11 @@ export type ToolCallImage = { src: string } | { path: string } | { stored: strin
 export function toolCallImageKey(image: ToolCallImage): string {
   if ('src' in image) return image.src;
   return 'path' in image ? image.path : image.stored;
+}
+
+export function toolCallImageSrc(image: ToolCallImage): string {
+  if ('src' in image) return image.src;
+  return 'path' in image ? localImageUrl(image.path) : storedImageUrl(image.stored);
 }
 
 export function imageDataSrc(data: string, mimeType?: string): string {

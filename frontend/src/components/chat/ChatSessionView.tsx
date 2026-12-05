@@ -12,7 +12,7 @@ import {
   prepareConversationHandoffWithInheritedContext,
 } from '../../utils/conversationHandoff';
 import { ACPBridge } from '../../utils/bridge';
-import MessageList from './MessageList';
+import MessageList, { chatImages, type ChatImage } from './MessageList';
 import ChatInput from './ChatInput';
 import { ScheduleBar } from './input/ScheduleBar';
 import { PromptQueueList } from './input/PromptQueueList';
@@ -240,10 +240,16 @@ export default function ChatSessionView({
     startResizing,
   } = useChatInputResize(attachments);
 
-  const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [previewImage, setPreviewImage] = useState<Partial<ChatImage> & { src: string } | null>(null);
+  const showImage = useCallback((src: string, image?: ChatImage) => setPreviewImage(image ?? { src }), []);
   // The preview does not cover the details sidebar, so clicking the same image there again closes it.
   const toggleDetailsImage = useCallback((src: string) =>
-    setPreviewImage((current) => current === src ? null : src), []);
+    setPreviewImage((current) => current?.src === src ? null : { src }), []);
+  // An image opened in the chat steps through all images of the chat.
+  const isChatImagePreview = previewImage?.messageId !== undefined;
+  const previewImages = useMemo(() => isChatImagePreview ? chatImages(messages) : [], [isChatImagePreview, messages]);
+  const previewIndex = previewImages.findIndex((image) => image.messageId === previewImage?.messageId
+    && image.src === previewImage.src && image.nth === previewImage.nth);
 
   const {
     handleCanMarkReadChange,
@@ -359,7 +365,7 @@ export default function ChatSessionView({
           <MessageList 
             messages={messages} 
             promptNavigationHoverOnly={promptNavigationHoverOnly}
-            onImageClick={setPreviewImage} 
+            onImageClick={showImage}
             onCanMarkReadChange={handleCanMarkReadChange}
             isSending={isSending}
             status={status}
@@ -457,7 +463,7 @@ export default function ChatSessionView({
             availableCommands={availableCommands}
             attachments={attachments}
             onAttachmentsChange={setAttachments}
-            onImageClick={setPreviewImage}
+            onImageClick={showImage}
             onHeightChange={setContentHeight}
             customHeight={inputHeight}
             autoFocus={isActive}
@@ -474,11 +480,16 @@ export default function ChatSessionView({
         prompts={prompts}
         onOpenPrompt={handleOpenPrompt}
         onImageClick={toggleDetailsImage}
-        previewImage={previewImage}
+        previewImage={previewImage?.src ?? null}
       />
 
       {/* Full-size Image Overlay */}
-      <ImageOverlayModal src={previewImage} onClose={() => setPreviewImage(null)} />
+      <ImageOverlayModal src={previewImage?.src ?? null} onClose={() => setPreviewImage(null)}
+        navigation={previewIndex >= 0 && previewImages.length > 1 ? {
+          index: previewIndex,
+          count: previewImages.length,
+          onNavigate: (index) => setPreviewImage(previewImages[index]),
+        } : undefined} />
 
       <ConfirmationModal
         isOpen={undoError !== null}

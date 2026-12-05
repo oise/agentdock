@@ -305,6 +305,8 @@ class AcpClientService private constructor(val project: Project) {
     internal val liveOwnerBySessionId = ConcurrentHashMap<String, String>()
     internal val replayOwnerBySessionId = ConcurrentHashMap<String, String>()
     internal val configProbeSessionKeys: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    internal val fallbackProbeDirLock = Any()
+    internal var activeFallbackProbeCount = 0
     internal val startupInitializationStarted = AtomicBoolean(false)
     internal val adapterInitializationJobs = ConcurrentHashMap<String, Job>()
     internal val adapterInitializationState = ConcurrentHashMap<String, AdapterInitializationStatus>()

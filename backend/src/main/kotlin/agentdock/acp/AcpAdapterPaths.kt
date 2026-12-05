@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object AcpAdapterPaths {
     private const val ADAPTER_NAME_OVERRIDE_PROPERTY = "agentdock.acp.adapter.name"
+    private const val PROBE_SESSION_DIR_NAME = "probe-sessions"
     private val unusableRuntimeCleanupStarted = AtomicBoolean(false)
 
     fun getAdapterInfo(adapterName: String? = null): AcpAdapterConfig.AdapterInfo {
@@ -36,9 +37,16 @@ object AcpAdapterPaths {
     }
 
     fun getProbeSessionDir(): File {
-        val dir = File(getBaseRuntimeDir(), "probe-sessions")
+        val dir = File(getBaseRuntimeDir(), PROBE_SESSION_DIR_NAME)
         dir.mkdirs()
         return dir
+    }
+
+    fun getProjectFallbackProbeSessionDir(projectBasePath: String?): File? {
+        val basePath = projectBasePath?.trim()?.takeIf(String::isNotEmpty) ?: return null
+        val ideaDir = File(basePath, ".idea")
+        if (!ideaDir.isDirectory) return null
+        return File(ideaDir, PROBE_SESSION_DIR_NAME)
     }
 
     internal fun getDownloadPath(adapterName: String? = null): String {

@@ -10,7 +10,9 @@ class AcpStartupActivity : ProjectActivity {
         AcpProcessRegistry.registerOwner()
         AcpAdapterPaths.deleteUnusableRuntimes()
         deleteLeftoverCliLogs()
-        AcpClientService.getInstance(project).initializeDownloadedAdaptersInBackground()
+        val acpService = AcpClientService.getInstance(project)
+        acpService.deleteLeftoverProjectProbeDir()
+        acpService.initializeDownloadedAdaptersInBackground()
         // Fills the usage cache so views opened later show data at once.
         AcpQuotaService.getInstance().updateQuotas(maxAge = AcpUsageDataFetcher.VIEW_MAX_AGE)
     }

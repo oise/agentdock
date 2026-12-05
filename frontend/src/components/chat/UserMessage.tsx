@@ -215,7 +215,7 @@ export const UserMessage = memo(({ message, onImageClick, promptNumber, onElemen
       </li>
     ));
     return list.ordered
-      ? <ol key={key} className={listClassName(true)}>{items}</ol>
+      ? <ol key={key} start={list.start} className={listClassName(true)}>{items}</ol>
       : <ul key={key} className={listClassName(false)}>{items}</ul>;
   };
 

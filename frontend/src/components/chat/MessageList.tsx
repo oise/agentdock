@@ -103,6 +103,7 @@ function MessageList({
     else promptElementsRef.current.delete(id);
   }, []);
   const followBottomRef = useRef(true);
+  const firstShownIdRef = useRef<string>();
   const lastScrollTopRef = useRef(0);
   const canMarkReadChangeRef = useRef(onCanMarkReadChange);
   const lastCanMarkReadRef = useRef(true);
@@ -204,19 +205,26 @@ function MessageList({
       const size = getMessageSize(messages[i]);
       if (totalSize + size > SYMBOL_LIMIT) {
         cutoffIndex = i + 1;
+        // Replies show with their prompt.
+        while (cutoffIndex > 0 && messages[cutoffIndex].role !== 'user') cutoffIndex--;
         break;
       }
       totalSize += size;
     }
 
-    const effectiveCutoffIndex = expandCutoffByPromptCount(messages, cutoffIndex, revealedPromptCount);
+    // While the user reads further up, the messages shown stay, so that the text does not jump.
+    const firstShownIndex = messages.findIndex((message) => message.id === firstShownIdRef.current);
+    const revealedCutoffIndex = expandCutoffByPromptCount(messages, cutoffIndex, revealedPromptCount);
+    const effectiveCutoffIndex = !followBottomRef.current && !isHistoryReplaying && firstShownIndex >= 0
+      ? Math.min(revealedCutoffIndex, firstShownIndex) : revealedCutoffIndex;
+    firstShownIdRef.current = messages[effectiveCutoffIndex]?.id;
 
     return {
       visibleMessages: messages.slice(effectiveCutoffIndex),
       hiddenCount: effectiveCutoffIndex,
       hiddenPromptCount: countUserMessages(messages, effectiveCutoffIndex),
     };
-  }, [messages, revealedPromptCount]);
+  }, [messages, revealedPromptCount, isHistoryReplaying]);
 
   const { userPromptNumberById, prompts, promptNumberByAssistantId } = useMemo(() => {
     const numbering = new Map<string, number>();

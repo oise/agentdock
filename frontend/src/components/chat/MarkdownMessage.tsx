@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy } from 'lucide-react';
-import { marked } from 'marked';
+import { Marked, marked, type Tokens } from 'marked';
 import { markedHighlight } from 'marked-highlight';
 import hljs from '../../utils/highlight';
 import { sanitizeMarkdownHtml } from '../../utils/sanitizeHtml';
@@ -10,18 +10,39 @@ import { useShownImages } from './useShownImages';
 import '../../styles/markdown.css';
 
 // Configure marked with highlight.js integration
-marked.use(
-  markedHighlight({
-    highlight(code, lang) {
-      const language = hljs.getLanguage(lang) ? lang : 'plaintext';
-      return hljs.highlight(code, { language }).value;
-    }
-  })
-);
-
-marked.setOptions({
+const highlight = markedHighlight({
+  highlight(code, lang) {
+    const language = hljs.getLanguage(lang) ? lang : 'plaintext';
+    return hljs.highlight(code, { language }).value;
+  }
+});
+const options = {
   breaks: true, // Support GFM line breaks
   gfm: true,
+};
+marked.use(highlight, options);
+
+// Complete text: a numbered list, such as the `2026. gadā` that starts a paragraph, stays text unless its next item is
+// numbered the same (as in lists that number each item 1) or next, or it continues the numbering of the list before or
+// after it, as the steps of a list split by code blocks do. Streamed text keeps its lists, since its next items are
+// still to come.
+const completeMarked = new Marked(highlight, options, {
+  hooks: {
+    processAllTokens(tokens) {
+      const lists = tokens.filter((token): token is Tokens.List => token.type === 'list' && token.ordered);
+      const last = (list?: Tokens.List) => Number(list?.start) + (list?.items.length ?? 0) - 1;
+      lists.forEach((list, index) => {
+        const start = Number(list.start);
+        const step = Number(/^\s*(\d+)/.exec(list.items[1]?.raw ?? '')?.[1]) - start;
+        if (step === 0 || step === 1
+          || last(lists[index - 1]) === start - 1
+          || Number(lists[index + 1]?.start) === last(list) + 1) return;
+        const text = list.items.map((item) => item.raw.replace(/^(\s*\d+)(?=[.)])/, '$1\\')).join('');
+        tokens.splice(tokens.indexOf(list), 1, ...completeMarked.lexer(text));
+      });
+      return tokens;
+    },
+  },
 });
 
 interface MarkdownMessageProps {
@@ -29,10 +50,12 @@ interface MarkdownMessageProps {
   enableCodeCopy?: boolean;
   // Marks the main message text that the chat search covers.
   searchable?: boolean;
+  // The agent is still sending the text.
+  streaming?: boolean;
 }
 
 /** [shownImages] are the images from other hosts that the user chose to show. */
-export function markdownHtml(content: string, shownImages?: ReadonlySet<string>): string {
+export function markdownHtml(content: string, shownImages?: ReadonlySet<string>, streaming = false): string {
   try {
     let processed = content;
     const codeBlockMatches = processed.match(/```/g);
@@ -40,7 +63,7 @@ export function markdownHtml(content: string, shownImages?: ReadonlySet<string>)
       processed += '\n```';
     }
     processed = rewriteWindowsMarkdownImageHrefs(processed);
-    const parsed = marked.parse(processed);
+    const parsed = (streaming ? marked : completeMarked).parse(processed);
     return sanitizeMarkdownHtml(typeof parsed === 'string' ? parsed : '', shownImages);
   } catch (e) {
     console.error('[MarkdownMessage] Parse error:', e);
@@ -55,7 +78,7 @@ const codeCopySlotClassName = 'absolute right-2 top-2 z-10 opacity-0 transition-
  * Minimalist Markdown rendering component for chat messages.
  * Adheres to IDE theme using Tailwind arbitrary variants and CSS variables.
  */
-export const MarkdownMessage: React.FC<MarkdownMessageProps> = ({ content, enableCodeCopy = true, searchable = false }) => {
+export const MarkdownMessage: React.FC<MarkdownMessageProps> = ({ content, enableCodeCopy = true, searchable = false, streaming = false }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const copiedResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [copySlots, setCopySlots] = useState<HTMLElement[]>([]);
@@ -63,9 +86,9 @@ export const MarkdownMessage: React.FC<MarkdownMessageProps> = ({ content, enabl
   const [shownImages, handleShowImage] = useShownImages();
 
   const html = useMemo(() => {
-    const sanitizedHtml = markdownHtml(content, shownImages);
+    const sanitizedHtml = markdownHtml(content, shownImages, streaming);
     return enableCodeCopy ? decorateCodeBlocks(sanitizedHtml) : sanitizedHtml;
-  }, [content, enableCodeCopy, shownImages]);
+  }, [content, enableCodeCopy, shownImages, streaming]);
 
   useEffect(() => {
     if (!enableCodeCopy) {

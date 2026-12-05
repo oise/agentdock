@@ -308,7 +308,13 @@ export function AgentManagementView({
                   <div className="min-w-0 flex-1 py-4 text-ide-small text-foreground-secondary">
                     <div className="flex items-baseline gap-1.5 mb-1">
                       {agentIcon('relative top-0.5 hidden h-4 w-4 shrink-0 section-medium:block mr-1')}
-                      <div className="font-semibold text-ide-regular text-foreground">{agent.name}</div>
+                      <Tooltip
+                        variant="minimal"
+                        content={!isInstalling && !agent.custom && isDownloaded && agent.downloadPath}
+                        contentClassName="!whitespace-normal break-all font-mono"
+                      >
+                        <div className="font-semibold text-ide-regular text-foreground">{agent.name}</div>
+                      </Tooltip>
                       {versionLabel && (<span className="text-foreground-secondary">{versionLabel}</span>)}
                     </div>
 
@@ -330,10 +336,7 @@ export function AgentManagementView({
                           </button>
                         </Tooltip>
                         {isStarting && initializationDetail && (
-                          <span
-                            className="min-w-0 truncate text-foreground-secondary"
-                            title={initializationDetail}
-                          >
+                          <span className="min-w-0 truncate text-foreground-secondary">
                             {initializationDetail}
                           </span>
                         )}
@@ -351,21 +354,6 @@ export function AgentManagementView({
 
                       {!isInstalling && agent.downloadStatus?.startsWith('Error') && (
                         <div className="text-error">{agent.downloadStatus}</div>
-                      )}
-
-                      {!isInstalling && !agent.custom && isDownloaded && agent.downloadPath && (
-                        <div className="flex items-center gap-1.5">
-                          <span className="shrink-0">Path:</span>
-                          {/* Wraps in the tooltip, so narrow windows show the whole path. */}
-                          <Tooltip
-                            variant="minimal"
-                            content={agent.downloadPath}
-                            className="min-w-0"
-                            contentClassName="!whitespace-normal break-all font-mono"
-                          >
-                            <div className="font-mono truncate">{agent.downloadPath}</div>
-                          </Tooltip>
-                        </div>
                       )}
 
                       {showUsage && !isInstalling && isDownloaded && agent.ready === true && agent.id === 'claude-code' && (

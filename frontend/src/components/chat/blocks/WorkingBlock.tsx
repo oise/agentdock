@@ -138,7 +138,7 @@ export const WorkingBlock: React.FC<Props> = ({ blocks, isOpen, isActivePrompt =
     <div className="flex flex-col gap-1 px-[1px] w-full min-w-0">
       {entries.map((entry, i) => {
         if (entry.kind === 'thinking') {
-          return <ThinkingActivity key={entry.toolCallId || i} entry={entry} />;
+          return <ThinkingActivity key={entry.toolCallId || i} entry={entry} streaming={isActivePrompt} />;
         }
         if (entry.kind === 'read') {
           return <ReadActivity key={entry.toolCallId || i} entry={entry} onOpenFile={handleOpenFile} isActivePrompt={isActivePrompt} />;

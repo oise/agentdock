@@ -7,9 +7,11 @@ import { MarkdownMessage } from '../MarkdownMessage';
 interface Props {
   block: RichContentBlock;
   onImageClick?: (src: string) => void;
+  // The agent is still sending the block.
+  streaming?: boolean;
 }
 
-export const ContentBlockRenderer: React.FC<Props> = ({ block, onImageClick }) => {
+export const ContentBlockRenderer: React.FC<Props> = ({ block, onImageClick, streaming = false }) => {
   switch (block.type) {
     case 'elicitation_answer':
       return <div className="my-4 ml-auto w-fit max-w-full rounded-[12px] bg-[var(--user-message-bg)] px-4 pt-3 pb-4 text-foreground">
@@ -20,7 +22,7 @@ export const ContentBlockRenderer: React.FC<Props> = ({ block, onImageClick }) =
         </div>
       </div>;
     case 'text':
-      return <MarkdownMessage content={block.text} enableCodeCopy searchable />;
+      return <MarkdownMessage content={block.text} enableCodeCopy searchable streaming={streaming} />;
     case 'tool_call':
       return <SubAgentBlock block={block} />;
     case 'plan':

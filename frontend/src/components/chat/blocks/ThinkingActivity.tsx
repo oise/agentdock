@@ -5,16 +5,18 @@ import { MarkdownMessage } from '../MarkdownMessage';
 
 interface Props {
   entry: ToolCallEntry;
+  // The agent may still be sending the text.
+  streaming: boolean;
 }
 
-export const ThinkingActivity: React.FC<Props> = ({ entry }) => {
+export const ThinkingActivity: React.FC<Props> = ({ entry, streaming }) => {
   return (
     <div className="flex items-start gap-1.5 min-w-0 w-full">
       <div className="flex-shrink-0 relative top-[4px] text-foreground-secondary">
         <Brain size={13} strokeWidth={1.8} />
       </div>
       <div className="flex-1 min-w-0 overflow-hidden [&_.markdown-body]:my-0">
-        <MarkdownMessage content={entry.text || 'Thinking...'} enableCodeCopy={false} />
+        <MarkdownMessage content={entry.text || 'Thinking...'} enableCodeCopy={false} streaming={streaming} />
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { ReactNode, RefObject } from 'react';
+import { ReactNode, RefObject, useLayoutEffect, useState } from 'react';
 import { History, Settings } from 'lucide-react';
 import { AgentOption } from '../../types/chat';
 import { moveMenuFocus } from './menuFocus';
@@ -27,10 +27,14 @@ export function NavigationMenu({
   ...props
 }: NavigationMenuProps) {
   const { agents } = props;
+  // Row actions widen their row while revealed; the width the menu opens with keeps it from changing.
+  const [width, setWidth] = useState<number>();
+  useLayoutEffect(() => setWidth(menuListRef.current?.getBoundingClientRect().width), [menuListRef]);
 
   return (
     <div
       ref={menuListRef}
+      style={{ width }}
       className="absolute top-full right-0 mt-1 min-w-[170px] max-w-[250px] max-h-[calc(100vh-4rem)] overflow-y-auto
         whitespace-nowrap bg-background-secondary border border-border rounded-[8px] py-1.5 z-50 text-ide-small"
       role="menu"

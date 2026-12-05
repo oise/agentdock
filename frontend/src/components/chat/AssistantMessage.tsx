@@ -136,7 +136,8 @@ export const AssistantMessage = memo(({
             <WorkingBlock key={group.key} blocks={group.work} isOpen={isActivePrompt && groupIdx === groupedBlocks.length - 1}
               isActivePrompt={isActivePrompt} onImageClick={onImageClick} />
           ) : (
-            <ContentBlockRenderer key={group.key} block={group.block} onImageClick={onImageClick} />
+            <ContentBlockRenderer key={group.key} block={group.block} onImageClick={onImageClick}
+              streaming={isActivePrompt && groupIdx === groupedBlocks.length - 1} />
           ))}
         </div>
       );
@@ -158,7 +159,8 @@ export const AssistantMessage = memo(({
                 </div>
               );
             }
-            return <MarkdownMessage key={idx} content={(block as any).text || ''} searchable />;
+            return <MarkdownMessage key={idx} content={(block as any).text || ''} searchable
+              streaming={isActivePrompt && idx === message.blocks!.length - 1} />;
           })}
         </div>
       );
@@ -166,7 +168,7 @@ export const AssistantMessage = memo(({
 
     return (
       <div className="[&>.markdown-body]:my-0">
-        {message.content ? <MarkdownMessage content={message.content} searchable /> : null}
+        {message.content ? <MarkdownMessage content={message.content} searchable streaming={isActivePrompt} /> : null}
       </div>
     );
   };

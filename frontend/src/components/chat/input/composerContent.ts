@@ -13,11 +13,12 @@ import { $createListItemNode, $createListNode, $isListItemNode, $isListNode, Lis
 import type { ChatAttachment } from '../../../types/chat';
 import {
   escapeListStarts,
-  formatMarkdownList,
+  formatMarkdownBlocks,
   isEmptyListItem,
   isListStart,
   parseMarkdownLists,
   type MarkdownList,
+  type MarkdownListBlock,
 } from '../shared/markdownLists';
 import { $createImageNode } from './ImageNode';
 import { $createReferenceNode, type ReferenceKind } from './ReferenceNode';
@@ -27,15 +28,9 @@ const CARET = '';
 
 /** The composer content as prompt text: lists in Markdown and inline attachments as placeholders. */
 export function $composerText(): string {
-  return $blocksText($getRoot().getChildren());
-}
-
-function $blocksText(blocks: LexicalNode[]): string {
-  return blocks.map((block, index) => {
-    const text = $isListNode(block) ? formatMarkdownList($markdownList(block)) : escapeListStarts(block.getTextContent());
-    // A blank line ends a list, so that the following text does not continue its last item.
-    return index > 0 && $isListNode(blocks[index - 1]) ? `\n${text}` : text;
-  }).join('\n');
+  return formatMarkdownBlocks($getRoot().getChildren().map((block): MarkdownListBlock => $isListNode(block)
+    ? { type: 'list', list: $markdownList(block) }
+    : { type: 'text', text: block.getTextContent() }));
 }
 
 export function restoreComposerContent(
@@ -126,7 +121,7 @@ function $blockNodes(text: string, attachmentsById: Map<string, ChatAttachment>)
 }
 
 function $markdownList(node: ListNode): MarkdownList {
-  const list: MarkdownList = { ordered: node.getListType() === 'number', items: [] };
+  const list: MarkdownList = { ordered: node.getListType() === 'number', start: node.getStart(), items: [] };
   for (const item of node.getChildren()) {
     if (!$isListItemNode(item)) continue;
     const children = item.getChildren();
@@ -144,7 +139,7 @@ function $markdownList(node: ListNode): MarkdownList {
 }
 
 function $listNode(list: MarkdownList, attachmentsById: Map<string, ChatAttachment>): ListNode {
-  const node = $createListNode(list.ordered ? 'number' : 'bullet');
+  const node = $createListNode(list.ordered ? 'number' : 'bullet', list.start);
   for (const item of list.items) {
     node.append($appendInline($createListItemNode(), item.text, attachmentsById));
     for (const nested of item.lists) node.append($createListItemNode().append($listNode(nested, attachmentsById)));

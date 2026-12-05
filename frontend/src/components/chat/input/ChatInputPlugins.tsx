@@ -33,7 +33,7 @@ import { ChatAttachment, RichContentBlock } from '../../../types/chat';
 import { plainTextFromBlocks } from '../../../hooks/chatSession/messageBasics';
 import { buildPromptBlocks } from '../../../hooks/chatSession/promptBlocks';
 import { copyablePromptBlocks, pastedPrompt, PROMPT_MIME, withStoredImageData } from '../../../utils/promptClipboard';
-import { markdownFromHtmlLists, TYPED_LIST_MARKER } from '../shared/markdownLists';
+import { markdownFromHtmlLists, pastedMarkdown, TYPED_LIST_MARKER } from '../shared/markdownLists';
 import { $applyTypedListMarker, $insertComposerText, $selectedListItem, restoreComposerContent } from './composerContent';
 
 export function AttachmentsSyncPlugin({ attachments, onAttachmentsChange }: {
@@ -216,7 +216,7 @@ export function PasteLogPlugin({ attachments, onAttachmentsChange, inlineOnly = 
 
         // Copied lists, such as those of chat messages, keep their markers and nesting only in the HTML.
         const text = markdownFromHtmlLists(event.clipboardData?.getData('text/html') || '')
-          ?? plainText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+          ?? pastedMarkdown(plainText.replace(/\r\n/g, '\n').replace(/\r/g, '\n'));
 
         event.preventDefault();
         editor.update(() => $insertComposerText(text, attachmentsRef.current));
@@ -297,7 +297,10 @@ export function PlainTextFormattingGuardPlugin() {
 
 const LIST_MARKER_TAG = 'list-marker';
 
-/** Turns a list marker typed at the start of a line into a list, and nests list items with Tab and Shift+Tab. */
+/**
+ * Turns a list marker typed at the start of a line into a list, nests list items with Tab and Shift+Tab, and makes
+ * an item a new line of the item above it with Backspace at its start.
+ */
 export function ListEditingPlugin({ attachments }: { attachments: ChatAttachment[] }) {
   const [editor] = useLexicalComposerContext();
   const attachmentsRef = useRef(attachments);
@@ -328,7 +331,8 @@ export function ListEditingPlugin({ attachments }: { attachments: ChatAttachment
           const item = $selectedListItem();
           const list = item?.getParent();
           if (!item || !$isListNode(list)) return;
-          list.setListType(/\d/.test(item.getTextContent()) ? 'number' : 'bullet');
+          const number = /\d+/.exec(item.getTextContent());
+          list.setListType(number ? 'number' : 'bullet').setStart(Number(number?.[0] ?? 1));
           item.clear().select();
         }, { tag: LIST_MARKER_TAG });
       }
@@ -355,9 +359,30 @@ export function ListEditingPlugin({ attachments }: { attachments: ChatAttachment
       },
       COMMAND_PRIORITY_HIGH
     );
+    // The next Backspace removes the line break, as in any text.
+    const stopBackspace = editor.registerCommand(
+      KEY_BACKSPACE_COMMAND,
+      (event: KeyboardEvent) => {
+        const selection = $getSelection();
+        const item = $selectedListItem();
+        const previous = item?.getPreviousSibling();
+        if (!item || !$isListItemNode(previous) || !$isRangeSelection(selection) || !selection.isCollapsed()
+          || selection.anchor.offset !== 0 || ![item, item.getFirstChild()].some((node) => selection.anchor.getNode().is(node))
+          // Lexical holds nested lists in items of their own.
+          || [item, previous].some((node) => node.getChildren().some($isListNode))) return false;
+        event.preventDefault();
+        const offset = previous.getChildrenSize() + 1;
+        previous.append($createLineBreakNode(), ...item.getChildren());
+        item.remove();
+        previous.select(offset, offset);
+        return true;
+      },
+      COMMAND_PRIORITY_HIGH
+    );
     return () => {
       stopMarkers();
       stopTab();
+      stopBackspace();
     };
   }, [editor]);
 

@@ -7,7 +7,7 @@ import { Button } from '../ui/Button';
 import { Checkbox } from '../ui/Checkbox';
 import { RequestCard, RequestChoice, RequestHint } from './RequestCard';
 
-const inputClassName = 'block h-8 w-full min-w-0 rounded-[4px] border border-border bg-background px-2 py-0 text-foreground placeholder:text-foreground-secondary focus:shadow-none focus:outline focus:outline-1 focus:outline-primary touch:h-10';
+const inputClassName = 'block h-8 w-full min-w-0 rounded-[4px] border border-border bg-background px-2 py-0 text-foreground placeholder:text-foreground-secondary focus:border-primary focus:shadow-none focus:outline-none touch:h-10';
 const buttonClassName = 'h-8 !py-0 focus:shadow-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary touch:h-10';
 
 type Field = [string, ElicitationProperty];

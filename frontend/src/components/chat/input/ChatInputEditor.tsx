@@ -51,6 +51,7 @@ interface ChatInputEditorProps {
   onEditorReady?: (editor: LexicalEditor) => void;
   placeholder?: string;
   inlineOnly?: boolean;
+  compact?: boolean;
 }
 
 export function ChatInputEditor({
@@ -74,6 +75,7 @@ export function ChatInputEditor({
   onEditorReady,
   placeholder = 'Type your task here, @ to add files, / for commands',
   inlineOnly = false,
+  compact = false,
 }: ChatInputEditorProps) {
   const initialConfig = useMemo(() => ({
     namespace: `ChatInput-${conversationId}`,
@@ -95,10 +97,10 @@ export function ChatInputEditor({
       <ChatInputActionsContext.Provider value={{ onImageClick, onOpenFile, attachments }}>
         <LexicalComposer key={`chat-input-${conversationId}-${composerRevision}`} initialConfig={initialConfig}>
           <RichTextPlugin contentEditable={
-              <ContentEditable className="outline-none p-3 text-foreground [&>:last-child]:mb-0" spellCheck={false}/>
+              <ContentEditable className={`outline-none ${compact ? 'py-1 pr-1' : 'p-3'} text-foreground [&>:last-child]:mb-0`} spellCheck={false}/>
             }
             placeholder={
-              <div className="absolute top-3 left-3 text-foreground-secondary pointer-events-none">
+              <div className={`pointer-events-none absolute ${compact ? 'left-0 top-1' : 'left-3 top-3'} text-foreground-secondary`}>
                 {placeholder}
               </div>
             }

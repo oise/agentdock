@@ -101,8 +101,9 @@ export default {
       addVariant('app-wide', '#app-content[data-wide] &');
       // Touch screens: the primary pointer is a finger, so controls need larger targets.
       addVariant('touch', '@media (pointer: coarse)');
-      // A row is revealed while hovered, while it holds focus, and while one of its popup menus is open.
-      const revealed = [':hover', ':focus-within', ':has([aria-haspopup][aria-expanded=true])'];
+      // A row is revealed while hovered, while it holds keyboard focus (not after a click), and while one of its
+      // popup menus is open.
+      const revealed = [':hover', ':has(:focus-visible)', ':has([aria-haspopup][aria-expanded=true])'];
       addVariant('reveal', revealed.map((state) => `&${state}`));
       addVariant('group-reveal', revealed.map((state) => `.group${state} &`));
       const tint = (percent) => ({

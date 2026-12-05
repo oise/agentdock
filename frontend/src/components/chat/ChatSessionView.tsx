@@ -241,6 +241,9 @@ export default function ChatSessionView({
   } = useChatInputResize(attachments);
 
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  // The preview does not cover the details sidebar, so clicking the same image there again closes it.
+  const toggleDetailsImage = useCallback((src: string) =>
+    setPreviewImage((current) => current === src ? null : src), []);
 
   const {
     handleCanMarkReadChange,
@@ -470,7 +473,8 @@ export default function ChatSessionView({
         notes={notes}
         prompts={prompts}
         onOpenPrompt={handleOpenPrompt}
-        onImageClick={setPreviewImage}
+        onImageClick={toggleDetailsImage}
+        previewImage={previewImage}
       />
 
       {/* Full-size Image Overlay */}

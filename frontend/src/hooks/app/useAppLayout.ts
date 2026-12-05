@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 export const MIN_SIDEBAR_WIDTH = 100;
 export const MIN_CONTENT_WIDTH = 300;
-export const SIDEBAR_BREAKPOINT = MIN_SIDEBAR_WIDTH + MIN_CONTENT_WIDTH;
+export const SIDEBAR_BREAKPOINT = 650;
 
 export function clampSidebarWidth(preferredWidth: number, viewportWidth: number) {
   const maximumWidth = Math.max(MIN_SIDEBAR_WIDTH, viewportWidth - MIN_CONTENT_WIDTH);

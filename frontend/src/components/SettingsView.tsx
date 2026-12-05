@@ -104,6 +104,7 @@ function normalizeGlobalSettings(payload: Partial<GlobalSettingsPayload> | undef
       audioOutput: normalizeAudioOutputSettings(payload?.settings?.audioOutput),
       gitCommitGeneration: normalizeGitCommitGenerationSettings(payload?.settings?.gitCommitGeneration),
       systemInstructionsEnabled: payload?.settings?.systemInstructionsEnabled ?? false,
+      notesPanelEnabled: payload?.settings?.notesPanelEnabled ?? true,
       quotaWidgetEnabled: payload?.settings?.quotaWidgetEnabled ?? false,
       openInEditor: payload?.settings?.openInEditor ?? true,
       browserAccessEnabled: payload?.settings?.browserAccessEnabled ?? true,
@@ -442,6 +443,13 @@ export function SettingsView({ section }: { section: SettingsSectionType }) {
                   </div>
                 )}
               </SettingsCheckbox>
+
+              <SettingsCheckbox
+                title='Enable notes panel'
+                checked={globalSettings.settings.notesPanelEnabled}
+                onToggle={() => updateGlobalSettings({ notesPanelEnabled: !globalSettings.settings.notesPanelEnabled })}
+                ariaLabel='Enable notes panel'
+              />
 
               <SettingsCheckbox
                 title='Audio Notifications'

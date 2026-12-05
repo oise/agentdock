@@ -1,12 +1,10 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useMemo } from 'react';
 import type { Message } from '../../types/chat';
 import { formatDay } from '../../utils/formatDate';
 import { rowFocusClassName } from '../tabbar/rows';
 import { Tooltip } from './shared/Tooltip';
 
 const MS_PER_DAY = 86_400_000;
-const SHORT_LABEL_MIN_WIDTH_PX = 40;
-const LONG_LABEL_MIN_WIDTH_PX = 70;
 
 interface ActivityDay {
   dayNumber: number;
@@ -65,22 +63,7 @@ export const ConversationActivity = memo(function ConversationActivity({
   onOpenPrompt: (promptNumber: number) => void;
 }) {
   const { days, maxCount } = useMemo(() => buildActivityDays(prompts), [prompts]);
-  const chartRef = useRef<HTMLDivElement>(null);
-  const [containerWidth, setContainerWidth] = useState(0);
-
-  const visible = days.length >= 2;
-  useLayoutEffect(() => {
-    if (!visible) return;
-    const el = chartRef.current;
-    if (!el) return;
-    const update = () => setContainerWidth(el.clientWidth);
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [visible]);
-
-  if (!visible) return null;
+  if (days.length < 2) return null;
 
   const now = new Date();
   const currentYear = now.getFullYear();
@@ -89,62 +72,38 @@ export const ConversationActivity = memo(function ConversationActivity({
   const lastDay = days[days.length - 1];
   const sameYearAsNow = firstDay.date.getFullYear() === currentYear && lastDay.date.getFullYear() === currentYear;
 
-  const minLabelWidth = sameYearAsNow ? SHORT_LABEL_MIN_WIDTH_PX : LONG_LABEL_MIN_WIDTH_PX;
-  const showBarLabels = containerWidth / days.length >= minLabelWidth;
-  const barColumnClassName = showBarLabels
-    ? `flex min-w-0 flex-1 flex-col ${sameYearAsNow ? 'max-w-[44px]' : 'max-w-[74px]'}`
-    : 'flex min-w-[4px] max-w-8 flex-1 flex-col';
-
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-ide-small text-foreground-secondary">Activity</span>
+    <div className="flex shrink-0 flex-col gap-2 rounded-ide border border-border bg-background-secondary px-3 pb-2.5 pt-2 mb-2">
+      <div className="flex items-baseline justify-between gap-2 text-foreground-secondary">
+        <span>Activity</span>
+        <span className="truncate text-xs opacity-80 tabular-nums">
+          {formatAxisDate(firstDay, todayDayNumber, sameYearAsNow)} – {formatAxisDate(lastDay, todayDayNumber, sameYearAsNow)}
+        </span>
+      </div>
 
-      <div ref={chartRef} className="relative">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-11 -mt-px border-b border-border" />
+      <div className="flex overflow-x-auto overflow-y-hidden [&::-webkit-scrollbar]:!h-[2px] [&::-webkit-scrollbar-thumb]:!border-0">
+        {days.map((day) => {
+          const heightPercent = Math.max(12, Math.round((day.count / maxCount) * 100));
+          const tooltipText = `${formatDay(day.date, now)} · ${day.count} ${day.count === 1 ? 'prompt' : 'prompts'}`;
 
-        <div
-          className={
-            showBarLabels
-              ? 'flex'
-              : 'flex overflow-x-auto overflow-y-hidden [&::-webkit-scrollbar]:!h-[2px] [&::-webkit-scrollbar-thumb]:!border-0'
-          }
-        >
-          {days.map((day) => {
-            const heightPercent = Math.max(12, Math.round((day.count / maxCount) * 100));
-            const tooltipText = `${formatDay(day.date, now)} · ${day.count} ${day.count === 1 ? 'prompt' : 'prompts'}`;
-
-            return (
-              <div key={day.dayNumber} className={barColumnClassName}>
-                <div className={`h-11 pb-px pt-1 ${showBarLabels ? 'px-0.5' : 'px-px'}`}>
-                  <Tooltip variant="minimal" content={tooltipText} className="h-full !w-full">
-                    <button
-                      type="button"
-                      aria-label={tooltipText}
-                      onClick={() => onOpenPrompt(day.firstPrompt)}
-                      className={`group flex h-full w-full items-end justify-center rounded-t-[2px] ${rowFocusClassName}`}
-                    >
-                      <span
-                        style={{ height: `${heightPercent}%` }}
-                        className="min-h-[4px] w-full max-w-7 rounded-t-[2px] bg-foreground-secondary opacity-50 transition group-hover:bg-primary group-hover:opacity-100 group-focus-visible:bg-primary group-focus-visible:opacity-100"
-                      />
-                    </button>
-                  </Tooltip>
-                </div>
-                {showBarLabels && (
-                  <span className="pt-1 text-center text-xs text-foreground-secondary opacity-70 tabular-nums">
-                    {formatAxisDate(day, todayDayNumber, sameYearAsNow)}
-                  </span>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        {!showBarLabels && (
-          <div className="pt-1 truncate text-xs text-foreground-secondary opacity-70 tabular-nums">
-            {formatAxisDate(firstDay, todayDayNumber, sameYearAsNow)} – {formatAxisDate(lastDay, todayDayNumber, sameYearAsNow)}
-          </div>
-        )}
+          return (
+            <div key={day.dayNumber} className="h-9 min-w-[4px] max-w-8 flex-1 px-px first:ml-auto last:mr-auto">
+              <Tooltip variant="minimal" content={tooltipText} className="h-full !w-full">
+                <button
+                  type="button"
+                  aria-label={tooltipText}
+                  onClick={() => onOpenPrompt(day.firstPrompt)}
+                  className={`group flex h-full w-full items-end justify-center rounded-t-[2px] ${rowFocusClassName}`}
+                >
+                  <span
+                    style={{ height: `${heightPercent}%` }}
+                    className="min-h-[4px] w-full rounded-t-[2px] bg-foreground-secondary opacity-50 transition group-hover:bg-primary group-hover:opacity-100 group-focus-visible:bg-primary group-focus-visible:opacity-100"
+                  />
+                </button>
+              </Tooltip>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

@@ -8,7 +8,7 @@ import { parseLocalFileTarget } from '../../utils/linkClicks';
 import { openFile } from '../../utils/openFile';
 import { createBookmarkId, parsePromptTarget, promptBookmarkTitle } from '../../utils/promptBookmarks';
 import { imageDataSrc } from '../../utils/toolCallImages';
-import { rowFocusClassName } from '../tabbar/rows';
+import { RowAction, rowButtonClassName, rowFocusClassName, sidebarRowClassName } from '../tabbar/rows';
 import { useTabReordering } from '../tabbar/useTabReordering';
 import { Button } from '../ui/Button';
 import { FormDialog } from '../ui/FormDialog';
@@ -25,10 +25,14 @@ interface BookmarkFormState {
 
 const isWebUrl = (value: string) => /^https?:\/\//i.test(value.trim());
 
+function formatUrlLabel(url: string): string {
+  return url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '') || url;
+}
+
 function bookmarkLabel(bookmark: ConversationBookmark, prompts: Message[]): string {
   const title = bookmark.title.trim();
   if (title) return title;
-  if (bookmark.kind === 'url') return bookmark.target;
+  if (bookmark.kind === 'url') return formatUrlLabel(bookmark.target);
   if (bookmark.kind === 'prompt') {
     const promptNumber = parsePromptTarget(bookmark.target);
     return promptNumber !== null ? promptBookmarkTitle(promptNumber, prompts[promptNumber - 1]) : bookmark.target;
@@ -58,11 +62,13 @@ export function ConversationBookmarks({
   prompts,
   onOpenPrompt,
   onOpenImage,
+  previewImage,
 }: {
   notes: ConversationNotesController;
   prompts: Message[];
   onOpenPrompt: (promptNumber: number) => void;
   onOpenImage: (src: string) => void;
+  previewImage: string | null;
 }) {
   const [form, setForm] = useState<BookmarkFormState | null>(null);
   const linkBookmarks = notes.bookmarks.filter((item) => item.kind !== 'image');
@@ -133,31 +139,45 @@ export function ConversationBookmarks({
   };
 
   return (
-    <div tabIndex={-1} onPaste={(event) => { if (!form) handleImagePaste(event); }} className="flex flex-col gap-2 outline-none">
-      <div className="flex items-center justify-between">
-        <span className="text-ide-small text-foreground-secondary">Bookmarks</span>
+    // Shrinks once the notes below reach their minimum height; then only the list scrolls.
+    <div tabIndex={-1} onPaste={(event) => { if (!form) handleImagePaste(event); }} className="flex min-h-0 flex-col gap-1.5 outline-none">
+      {notes.bookmarks.length === 0 ? (
         <button
           type="button"
           onClick={() => setForm({ id: null, target: '', title: '', openIn: 'ide' })}
-          className={`flex h-5 w-5 items-center justify-center rounded-[4px] text-foreground-secondary hover:bg-hover hover:text-foreground ${rowFocusClassName}`}
-          aria-label="Add bookmark"
+          className={`flex h-8 w-full shrink-0 items-center justify-center gap-1.5 rounded-[4px] border border-dashed border-border
+            px-2 text-foreground-secondary transition-colors hover:border-foreground-secondary hover:bg-hover hover:text-foreground ${rowFocusClassName}`}
         >
-          <Plus size={14} aria-hidden="true" />
+          <Plus size={13} aria-hidden="true" className="shrink-0" />
+          <span className="truncate">Add bookmark</span>
         </button>
-      </div>
-
-      {notes.bookmarks.length === 0 ? (
-        <div className="text-ide-small text-foreground-secondary">Save links, files, or #prompts for quick access.</div>
       ) : (
         <>
+          <div className="flex min-h-6 shrink-0 items-center justify-between gap-2 text-foreground-secondary">
+            <span className="truncate">Bookmarks</span>
+            <Tooltip content="Add bookmark" variant="minimal" placement="bottom">
+              <button
+                type="button"
+                aria-label="Add bookmark"
+                onClick={() => setForm({ id: null, target: '', title: '', openIn: 'ide' })}
+                className={`flex h-6 w-6 items-center justify-center rounded-[4px] text-foreground-secondary hover:bg-hover hover:text-foreground ${rowFocusClassName}`}
+              >
+                <Plus size={14} aria-hidden="true" />
+              </button>
+            </Tooltip>
+          </div>
+          <div className="-mx-2 min-h-0 overflow-y-auto">
           {linkBookmarks.length > 0 && (
-            <div ref={listRef} className="flex flex-col gap-0.5">
+            <div ref={listRef}>
               {linkBookmarks.map((bookmark) => (
                 <div
                   key={bookmark.id}
                   data-reorder-tab-id={bookmark.id}
-                  onPointerDown={(event) => startReordering(bookmark.id, event)}
-                  className="group relative flex items-stretch rounded-[4px] text-ide-small text-foreground reveal:bg-hover select-none"
+                  onPointerDown={(event) => {
+                    // React events bubble out of the portaled row menu too, hence `[role=menu]`.
+                    if (!(event.target as HTMLElement).closest('[data-row-action], [role=menu]')) startReordering(bookmark.id, event);
+                  }}
+                  className={`group ${sidebarRowClassName(false)} select-none`}
                 >
                   {dropTarget?.id === bookmark.id && dropTarget.position === 'before' && (
                     <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-10 h-px bg-primary" />
@@ -170,72 +190,58 @@ export function ConversationBookmarks({
                     onClick={() => {
                       if (!shouldSuppressClick(bookmark.id)) openBookmark(bookmark, onOpenPrompt);
                     }}
-                    className={`flex min-w-0 flex-1 items-center gap-1.5 px-1.5 py-1 text-left ${rowFocusClassName}`}
+                    className={rowButtonClassName}
                   >
                     {bookmark.kind === 'url'
-                      ? <Globe size={13} className="shrink-0 text-foreground-secondary" aria-hidden="true" />
+                      ? <Globe size={14} className="shrink-0 text-foreground-secondary" aria-hidden="true" />
                       : bookmark.kind === 'prompt'
-                        ? <MessageSquare size={13} className="shrink-0 text-foreground-secondary" aria-hidden="true" />
-                        : <FileText size={13} className="shrink-0 text-foreground-secondary" aria-hidden="true" />}
+                        ? <MessageSquare size={14} className="shrink-0 text-foreground-secondary" aria-hidden="true" />
+                        : <FileText size={14} className="shrink-0 text-foreground-secondary" aria-hidden="true" />}
                     <span className="min-w-0 truncate">{bookmarkLabel(bookmark, prompts)}</span>
                   </button>
-                  <div
-                    className="flex w-0 shrink-0 overflow-hidden opacity-0 pointer-events-none group-reveal:w-6 group-reveal:opacity-100 group-reveal:pointer-events-auto"
-                    onPointerDown={(event) => event.stopPropagation()}
+                  <PopupMenu
+                    renderTrigger={(trigger) => (
+                      <RowAction label="Bookmark actions" tooltip="More actions" menu={false} trigger={trigger}>
+                        <EllipsisVertical size={14} aria-hidden="true" />
+                      </RowAction>
+                    )}
                   >
-                    <PopupMenu
-                      renderTrigger={(trigger) => (
-                        <button
-                          type="button"
-                          aria-label="Bookmark actions"
-                          {...trigger}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            trigger.onClick();
-                          }}
-                          className={`flex w-6 shrink-0 items-center justify-center rounded-[4px] text-foreground-secondary hover:text-foreground ${rowFocusClassName}`}
-                        >
-                          <EllipsisVertical size={14} aria-hidden="true" />
-                        </button>
-                      )}
-                    >
-                      {popupMenuActions([
-                        {
-                          label: 'Copy',
-                          icon: <Copy size={13} aria-hidden="true" />,
-                          onClick: () => { navigator.clipboard?.writeText(bookmark.target).catch(() => {}); },
-                        },
-                        {
-                          label: 'Edit',
-                          icon: <Pencil size={13} aria-hidden="true" />,
-                          onClick: () => setForm({
-                            id: bookmark.id,
-                            target: bookmark.target,
-                            title: bookmark.title,
-                            openIn: bookmark.openIn ?? 'ide',
-                          }),
-                        },
-                        {
-                          label: 'Delete',
-                          icon: <Trash2 size={13} aria-hidden="true" />,
-                          onClick: () => handleDelete(bookmark.id),
-                        },
-                      ], true)}
-                    </PopupMenu>
-                  </div>
+                    {popupMenuActions([
+                      {
+                        label: 'Copy',
+                        icon: <Copy size={13} aria-hidden="true" />,
+                        onClick: () => { navigator.clipboard?.writeText(bookmark.target).catch(() => {}); },
+                      },
+                      {
+                        label: 'Edit',
+                        icon: <Pencil size={13} aria-hidden="true" />,
+                        onClick: () => setForm({
+                          id: bookmark.id,
+                          target: bookmark.target,
+                          title: bookmark.title,
+                          openIn: bookmark.openIn ?? 'ide',
+                        }),
+                      },
+                      {
+                        label: 'Delete',
+                        icon: <Trash2 size={13} aria-hidden="true" />,
+                        onClick: () => handleDelete(bookmark.id),
+                      },
+                    ], true)}
+                  </PopupMenu>
                 </div>
               ))}
             </div>
           )}
 
           {imageBookmarks.length > 0 && (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(52px,1fr))] gap-1.5 max-h-40 overflow-y-auto">
+            <div className={`mx-2 grid grid-cols-[repeat(auto-fill,64px)] gap-1.5 ${linkBookmarks.length > 0 ? 'mt-4' : ''}`}>
               {imageBookmarks.map((bookmark) => (
                 <div
                   key={bookmark.id}
                   className="group relative aspect-square overflow-hidden rounded-[4px] border border-border bg-background-secondary"
                 >
-                  <BookmarkedImage target={bookmark.target} onOpen={onOpenImage} />
+                  <BookmarkedImage target={bookmark.target} onOpen={onOpenImage} previewImage={previewImage} />
                   <Tooltip content="Remove bookmark" variant="minimal" className="absolute right-0.5 top-0.5">
                     <button
                       type="button"
@@ -255,12 +261,13 @@ export function ConversationBookmarks({
               ))}
             </div>
           )}
+        </div>
         </>
       )}
 
       <FormDialog
         isOpen={form !== null}
-        title={form?.id ? 'Edit Bookmark' : 'New Bookmark'}
+        title={form?.id ? 'Edit Chat Bookmark' : 'New Chat Bookmark'}
         onClose={() => setForm(null)}
         footer={(
           <>
@@ -299,7 +306,7 @@ export function ConversationBookmarks({
                 name="bookmark-title"
                 value={form.title}
                 onChange={(event) => setForm({ ...form, title: event.target.value })}
-                placeholder="Optional"
+                placeholder=""
               />
             </div>
 
@@ -328,9 +335,11 @@ export function ConversationBookmarks({
 const BookmarkedImage = memo(function BookmarkedImage({
   target,
   onOpen,
+  previewImage,
 }: {
   target: string;
   onOpen: (src: string) => void;
+  previewImage: string | null;
 }) {
   // undefined = loading, null = missing, string = ready.
   const [src, setSrc] = useState<string | null | undefined>(() => (target.startsWith('data:') ? target : undefined));
@@ -357,14 +366,15 @@ const BookmarkedImage = memo(function BookmarkedImage({
     );
   }
   if (!src) return null;
+  const isOpen = previewImage === src;
   return (
     <button
       type="button"
       onClick={() => onOpen(src)}
-      aria-label="Open bookmarked image"
-      className={`block h-full w-full cursor-zoom-in ${rowFocusClassName}`}
+      aria-label={isOpen ? 'Close bookmarked image' : 'Open bookmarked image'}
+      className={`block h-full w-full ${isOpen ? 'cursor-zoom-out' : 'cursor-zoom-in'} ${rowFocusClassName}`}
     >
-      <img src={src} alt="" loading="lazy" className="h-full w-full object-cover transition-opacity group-hover:opacity-90" />
+      <img src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
     </button>
   );
 });

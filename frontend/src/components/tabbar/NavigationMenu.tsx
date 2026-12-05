@@ -1,6 +1,6 @@
 import { ReactNode, RefObject } from 'react';
-import { History, PanelLeftOpen, PanelRightOpen, Settings } from 'lucide-react';
-import { AgentOption, GlobalSettings } from '../../types/chat';
+import { History, Settings } from 'lucide-react';
+import { AgentOption } from '../../types/chat';
 import { moveMenuFocus } from './menuFocus';
 import { AgentRow } from './NewChatSplitButton';
 import { OpenChatList, OpenChatListProps } from './OpenChatList';
@@ -14,8 +14,6 @@ interface NavigationMenuProps extends OpenChatListProps {
   onCloseMenu: () => void;
   onOpenHistory: () => void;
   onOpenLastSettings: () => void;
-  onShowDetails?: () => void;
-  detailsPosition: GlobalSettings['sidebarPosition'];
 }
 
 export function NavigationMenu({
@@ -26,8 +24,6 @@ export function NavigationMenu({
   onCloseMenu,
   onOpenHistory,
   onOpenLastSettings,
-  onShowDetails,
-  detailsPosition,
   ...props
 }: NavigationMenuProps) {
   const { agents } = props;
@@ -68,11 +64,6 @@ export function NavigationMenu({
       ) : null}
       <OpenChatList {...props} onAction={onCloseMenu} />
       <div className="h-px bg-border my-1 mx-2" />
-      {onShowDetails ? (
-        <SectionRow label="Show details"
-          icon={detailsPosition === 'left' ? <PanelLeftOpen size={14} aria-hidden="true" /> : <PanelRightOpen size={14} aria-hidden="true" />}
-          onClick={() => { onShowDetails(); onCloseMenu(); }} />
-      ) : null}
       <SectionRow label="Settings" icon={<Settings size={14} aria-hidden="true" />}
         onClick={() => { onOpenLastSettings(); onCloseMenu(); }} />
     </div>

@@ -7,6 +7,7 @@ import { EmptyStateView } from './components/EmptyStateView';
 import { SidebarVisibilityButton } from './components/LayoutControls';
 import { SectionPopup } from './components/SectionPopup';
 import { getNavigationActions } from './components/tabbar/NavigationActions';
+import { TabTitleInput } from './components/tabbar/TabTitleInput';
 import { useHistoryGroupNav } from './components/history/useHistoryGroupNav';
 import ConfirmationModal from './components/ConfirmationModal';
 import { DetailsSidebarContext } from './components/chat/SessionDetails';
@@ -42,6 +43,9 @@ function App() {
   const [systemInstructionsEnabled, setSystemInstructionsEnabled] = useState(
     () => ACPBridge.getGlobalSettingsSnapshot()?.settings?.systemInstructionsEnabled ?? false
   );
+  const [notesPanelEnabled, setNotesPanelEnabled] = useState(
+    () => ACPBridge.getGlobalSettingsSnapshot()?.settings?.notesPanelEnabled ?? true
+  );
   const [sidebarEnabled, setSidebarEnabled] = useSidebarLayout();
   const [sidebarPosition, setSidebarPosition] = useState<GlobalSettings['sidebarPosition']>(
     () => ACPBridge.getGlobalSettingsSnapshot()?.settings?.sidebarPosition === 'right' ? 'right' : 'left'
@@ -52,8 +56,11 @@ function App() {
   const [sidebarHidden, setSidebarHidden] = useState(false);
   const detailsPosition = sidebarPosition === 'left' ? 'right' : 'left';
   const [detailsWidth, setDetailsWidth] = useState(280);
-  const [detailsHidden, setDetailsHidden] = useState(false);
+  const [detailsHidden, setDetailsHidden] = useState(
+    () => localStorage.getItem(DETAILS_SHOWN_KEY) !== 'true'
+  );
   const [detailsElement, setDetailsElement] = useState<HTMLElement | null>(null);
+  const [renamingDetailsTabId, setRenamingDetailsTabId] = useState<string | null>(null);
   const [visibilityAnimating, setVisibilityAnimating] = useState(false);
   const visibilityAnimationTimerRef = useRef<number>();
 
@@ -80,20 +87,6 @@ function App() {
 
   useEffect(() => () => window.clearTimeout(visibilityAnimationTimerRef.current), []);
 
-  // A window that is narrow when the UI first appears starts with the sidebars hidden, so they do not cover the content.
-  useLayoutEffect(() => {
-    if (!settingsLoaded) return;
-    setSidebarHidden(!isWide);
-    setDetailsHidden(!isWide || localStorage.getItem(DETAILS_SHOWN_KEY) === 'false');
-  }, [settingsLoaded]);
-
-  // Narrowing the window past the breakpoint hides the sidebars instead of laying them over the content.
-  useEffect(() => {
-    if (!settingsLoaded || isWide) return;
-    setSidebarVisibility(true);
-    setDetailsVisibility(true, false);
-  }, [isWide]);
-
   // The tab bar chosen in the settings; turning the sidebar on again shows it.
   useEffect(() => {
     if (!sidebarEnabled) setSidebarHidden(false);
@@ -106,6 +99,7 @@ function App() {
       setPromptNavigationHoverOnly(payload?.settings?.promptNavigationHoverOnly ?? true);
       setUserMessageDetailsHoverOnly(payload?.settings?.userMessageDetailsHoverOnly ?? false);
       setSystemInstructionsEnabled(payload?.settings?.systemInstructionsEnabled ?? false);
+      setNotesPanelEnabled(payload?.settings?.notesPanelEnabled ?? true);
       setSidebarPosition(payload?.settings?.sidebarPosition === 'right' ? 'right' : 'left');
       const contentMaxWidthPx = payload?.settings?.contentMaxWidthPx ?? 760;
       document.documentElement.style.setProperty('--app-content-max-width', contentMaxWidthPx ? `${contentMaxWidthPx}px` : 'none');
@@ -209,6 +203,7 @@ function App() {
   useEffect(() => {
     if (!systemInstructionsEnabled && activeSection === 'system-instructions') closeActiveSection();
   }, [systemInstructionsEnabled, activeSection, closeActiveSection]);
+  useEffect(() => setRenamingDetailsTabId(null), [activeTabId]);
   const [archiveGroup, setArchiveGroup] = useState<string | null>(null);
   const { historyGroup, setHistoryGroup, historyGroupNav } =
     useHistoryGroupNav(unarchivedHistory, activeSection, openSection);
@@ -240,7 +235,6 @@ function App() {
     onOpenSettings: openSection,
     sidebarPosition,
     onUseSidebar: !sidebarEnabled ? () => setSidebarLayoutEnabled(true) : undefined,
-    onShowDetails: !sidebarEnabled && activeTabId && detailsHidden ? () => setDetailsVisibility(false) : undefined,
   };
 
   // Chat numbers follow the visible list: open tabs in the tab bar, open and pinned chats in the sidebar.
@@ -300,9 +294,15 @@ function App() {
           browserAccessEnabled={browserAccessEnabled}
           onTogglePosition={toggleSidebarPosition}
         />
-      ) : <TabBar {...navigationProps} />}
+      ) : (
+        <TabBar
+          {...navigationProps}
+          detailsHidden={detailsHidden}
+          onToggleDetails={notesPanelEnabled && activeTabId ? () => setDetailsVisibility(!detailsHidden) : undefined}
+        />
+      )}
 
-      {((sidebarEnabled && !sidebarHidden) || (activeTabId && !detailsHidden)) && !isWide ? (
+      {((sidebarEnabled && !sidebarHidden) || (notesPanelEnabled && activeTabId && !detailsHidden)) && !isWide ? (
         <div
           aria-hidden="true"
           className="absolute inset-0 z-30"
@@ -322,11 +322,11 @@ function App() {
         />
       ) : null}
 
-      {/* With the tab bar, its menu shows the details sidebar. */}
-      {sidebarEnabled && activeTabId && detailsHidden ? (
+      {/* With the tab bar, its button toggles the notes panel. */}
+      {notesPanelEnabled && sidebarEnabled && activeTabId && detailsHidden ? (
         <SidebarVisibilityButton
           position={detailsPosition}
-          name="details"
+          name="notes panel"
           hidden
           onClick={() => setDetailsVisibility(false)}
         />
@@ -380,22 +380,43 @@ function App() {
         </div>
 
         {/* Concerns the active chat, so Home has none. */}
-        {activeTabId ? (
+        {notesPanelEnabled && activeTabId ? (
           <SidebarFrame
             position={detailsPosition}
-            name="details"
+            name="notes panel"
             hidden={detailsHidden}
             animateVisibility={visibilityAnimating}
             overlay={!isWide}
             preferredWidth={detailsWidth}
             viewportWidth={viewportWidth}
             onWidthChange={setDetailsWidth}
-            onHide={() => setDetailsVisibility(true)}
+            onHide={sidebarEnabled ? () => setDetailsVisibility(true) : undefined}
+            // Names the chat whose details these are; omitted with the tab bar, which already shows the tab title and toggle.
+            header={sidebarEnabled ? (() => {
+              const activeTitle = tabs.find((tab) => tab.id === activeTabId)?.title ?? '';
+              return renamingDetailsTabId === activeTabId ? (
+                <div className="flex min-w-0 flex-1 items-center px-1.5 relative top-px">
+                  <TabTitleInput
+                    key={activeTabId}
+                    initialTitle={activeTitle}
+                    onCommit={(title) => handleRenameTab(activeTabId, title)}
+                    onClose={() => setRenamingDetailsTabId(null)}
+                    className="bg-transparent text-foreground"
+                  />
+                </div>
+              ) : (
+                <span
+                  onDoubleClick={() => setRenamingDetailsTabId(activeTabId)}
+                  className="min-w-0 flex-1 cursor-default select-none truncate px-1.5 text-foreground relative top-px"
+                >
+                  {activeTitle}
+                </span>
+              );
+            })() : undefined}
           >
-            {/* The active chat fills it with sections, each only while it has data. */}
             <div
               ref={setDetailsElement}
-              className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overflow-x-hidden px-3.5 py-3 text-ide-small"
+              className={`flex min-h-0 flex-1 select-none flex-col gap-4 overflow-y-auto overflow-x-hidden px-3.5 pb-3.5 text-ide-small ${sidebarEnabled ? 'pt-1' : 'pt-3'}`}
             />
           </SidebarFrame>
         ) : null}

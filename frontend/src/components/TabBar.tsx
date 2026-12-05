@@ -1,6 +1,6 @@
 import type * as React from 'react';
 import { useState, useRef, useEffect } from 'react';
-import { Menu, SquarePen } from 'lucide-react';
+import { Menu, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, SquarePen } from 'lucide-react';
 import {
   AgentOption,
   ChatTab,
@@ -52,7 +52,8 @@ export interface TabBarProps {
   onOpenSettings: (section: SettingsSectionType) => void;
   sidebarPosition?: GlobalSettings['sidebarPosition'];
   onUseSidebar?: () => void;
-  onShowDetails?: () => void;
+  detailsHidden?: boolean;
+  onToggleDetails?: () => void;
 }
 
 export default function TabBar({
@@ -75,10 +76,11 @@ export default function TabBar({
   onOpenLastSettings,
   sidebarPosition = 'left',
   onUseSidebar,
-  onShowDetails,
+  detailsHidden = true,
+  onToggleDetails,
 }: TabBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [tabFocusedControl, setTabFocusedControl] = useState<'new' | 'menu' | null>(null);
+  const [tabFocusedControl, setTabFocusedControl] = useState<'new' | 'details' | 'menu' | null>(null);
   const [focusedTabId, setFocusedTabId] = useState<string | null>(null);
   const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -136,7 +138,8 @@ export default function TabBar({
 
   return (
     // On touch screens taller, with larger buttons and icons, which fingers hit more easily.
-    <div className="relative z-30 flex h-[40px] touch:h-12 bg-background border-t border-b
+    // z-[45]: its menu opens over the details sidebar (z-40), under section popups (z-50).
+    <div className="relative z-[45] flex h-[40px] touch:h-12 bg-background border-t border-b
       border-[var(--ide-Borders-ContrastBorderColor)] select-none shadow-[0_2px_8px_rgba(0,0,0,0.05)]">
       {onUseSidebar ? <UseSidebarButton position={sidebarPosition} onClick={onUseSidebar} /> : null}
       {/* Tabs List */}
@@ -196,6 +199,29 @@ export default function TabBar({
           </Tooltip>
         ) : null}
 
+        {/* Notes panel toggle */}
+        {onToggleDetails ? (
+          <Tooltip
+            variant="minimal"
+            placement="bottom"
+            content={detailsHidden ? 'Show notes panel' : 'Hide notes panel'}
+            className="flex"
+          >
+            <button
+              type="button"
+              onClick={onToggleDetails}
+              onFocus={() => setTabFocusedControl(lastInteractionWasTabRef.current ? 'details' : null)}
+              onBlur={() => setTabFocusedControl((current) => current === 'details' ? null : current)}
+              className={controlClassName(tabFocusedControl === 'details')}
+              aria-label={detailsHidden ? 'Show notes panel' : 'Hide notes panel'}
+            >
+              {sidebarPosition === 'right'
+                ? (detailsHidden ? <PanelLeftOpen size={15} aria-hidden="true" /> : <PanelLeftClose size={15} aria-hidden="true" />)
+                : (detailsHidden ? <PanelRightOpen size={15} aria-hidden="true" /> : <PanelRightClose size={15} aria-hidden="true" />)}
+            </button>
+          </Tooltip>
+        ) : null}
+
         {/* Navigation menu */}
         <div className="relative" ref={menuRef}>
           <button
@@ -240,8 +266,6 @@ export default function TabBar({
               onCloseMenu={() => setMenuOpen(false)}
               onOpenHistory={onOpenHistory}
               onOpenLastSettings={onOpenLastSettings}
-              onShowDetails={onShowDetails}
-              detailsPosition={sidebarPosition === 'left' ? 'right' : 'left'}
             />
           )}
         </div>

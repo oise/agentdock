@@ -130,6 +130,7 @@ data class GlobalSettings(
     val audioOutput: AudioOutputSettings = AudioOutputSettings(),
     val gitCommitGeneration: GitCommitGenerationSettings = GitCommitGenerationSettings(),
     val systemInstructionsEnabled: Boolean = false,
+    val notesPanelEnabled: Boolean = true,
     val quotaWidgetEnabled: Boolean = false,
     val openInEditor: Boolean = true,
     /** The web server showing the UI in a web browser, and "Open in browser". */

@@ -50,7 +50,7 @@ export function SidebarVisibilityButton({ position, name, hidden, onClick }: Sid
         <button
           type="button"
           onClick={onClick}
-          className={`${iconButtonClassName} ${touchIconButtonClassName} ${hidden ? 'border border-border bg-background' : ''}`}
+          className={`${iconButtonClassName} ${touchIconButtonClassName} ${hidden ? 'border border-border bg-background-secondary' : ''}`}
           aria-label={label}
         >
           {icon}

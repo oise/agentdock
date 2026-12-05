@@ -617,6 +617,7 @@ export interface GlobalSettings {
   audioOutput: AudioOutputSettings;
   gitCommitGeneration: GitCommitGenerationSettings;
   systemInstructionsEnabled: boolean;
+  notesPanelEnabled: boolean;
   quotaWidgetEnabled: boolean;
   openInEditor: boolean;
   browserAccessEnabled: boolean;

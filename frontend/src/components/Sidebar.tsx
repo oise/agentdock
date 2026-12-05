@@ -28,7 +28,8 @@ interface SidebarFrameProps {
   preferredWidth: number;
   viewportWidth: number;
   onWidthChange: (width: number) => void;
-  onHide: () => void;
+  onHide?: () => void;
+  zIndexClassName?: string;
   /** The top row after the hide button, which sits at the outer edge. */
   header?: ReactNode;
   children?: ReactNode;
@@ -45,6 +46,7 @@ export function SidebarFrame({
   viewportWidth,
   onWidthChange,
   onHide,
+  zIndexClassName = 'z-40',
   header,
   children,
 }: SidebarFrameProps) {
@@ -107,7 +109,7 @@ export function SidebarFrame({
       ref={containerRef}
       {...(hidden ? { inert: '' } : {})}
       style={{ width: overlay || hidden ? '0px' : `${effectiveWidth}px` }}
-      className={`relative z-40 h-full min-h-0 shrink-0 ${animateVisibility ? 'transition-[width] duration-200 ease-in-out' : ''} ${
+      className={`relative ${zIndexClassName} h-full min-h-0 shrink-0 ${animateVisibility ? 'transition-[width] duration-200 ease-in-out' : ''} ${
         overlay ? 'overflow-visible' : 'overflow-hidden'
       } ${
         position === 'left' ? 'order-first' : 'order-last'
@@ -124,10 +126,12 @@ export function SidebarFrame({
         }`}
       >
         {/* Hide sits at the outer edge, where Show appears once the sidebar is hidden. */}
-        <div className={`flex h-10 shrink-0 items-center px-2 text-ide-small touch:h-12 touch:gap-2 ${position === 'right' ? 'flex-row-reverse' : ''}`}>
-          <SidebarVisibilityButton position={position} name={name} hidden={false} onClick={onHide} />
-          {header}
-        </div>
+        {onHide || header ? (
+          <div className={`flex h-10 shrink-0 items-center px-2 text-ide-small touch:h-12 touch:gap-2 mb-2 ${position === 'right' ? 'flex-row-reverse' : ''}`}>
+            {onHide ? <SidebarVisibilityButton position={position} name={name} hidden={false} onClick={onHide} /> : null}
+            {header}
+          </div>
+        ) : null}
         {children}
         <div
           role="separator"
@@ -153,7 +157,8 @@ export function SidebarFrame({
 }
 
 type SidebarProps = Omit<TabBarProps, 'isIslandsTheme' | 'onUseSidebar' | 'sidebarPosition'>
-  & Omit<SidebarFrameProps, 'name' | 'header' | 'children'> & {
+  & Omit<SidebarFrameProps, 'name' | 'header' | 'children' | 'onHide' | 'zIndexClassName'> & {
+  onHide: () => void;
   newTabAgentId?: string;
   onShowHome: () => void;
   onUseTabBar: () => void;
@@ -197,6 +202,7 @@ export function Sidebar({
       viewportWidth={viewportWidth}
       onWidthChange={onWidthChange}
       onHide={onHide}
+      zIndexClassName="z-[42]"
       header={<>
         <OpenInBrowserButton browserAccessEnabled={browserAccessEnabled} />
         <SidebarLayoutMenu

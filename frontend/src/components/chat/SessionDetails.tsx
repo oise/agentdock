@@ -15,18 +15,18 @@ interface SessionDetailsProps {
   prompts: Message[];
   onOpenPrompt: (promptNumber: number) => void;
   onImageClick: (src: string) => void;
+  previewImage: string | null;
   isActive: boolean;
 }
 
 /** The active chat's bookmarks and notes in the details sidebar. */
-export function SessionDetails({ conversationId, notes, prompts, onOpenPrompt, onImageClick, isActive }: SessionDetailsProps) {
+export function SessionDetails({ conversationId, notes, prompts, onOpenPrompt, onImageClick, previewImage, isActive }: SessionDetailsProps) {
   const detailsElement = useContext(DetailsSidebarContext);
   if (!detailsElement || !isActive) return null;
   return createPortal(
     <>
       <ConversationActivity prompts={prompts} onOpenPrompt={onOpenPrompt} />
-      <ConversationBookmarks notes={notes} prompts={prompts} onOpenPrompt={onOpenPrompt} onOpenImage={onImageClick} />
-      <div className="border-t border-border" />
+      <ConversationBookmarks notes={notes} prompts={prompts} onOpenPrompt={onOpenPrompt} onOpenImage={onImageClick} previewImage={previewImage} />
       <ConversationNotes conversationId={conversationId} notes={notes} onImageClick={onImageClick} />
     </>,
     detailsElement

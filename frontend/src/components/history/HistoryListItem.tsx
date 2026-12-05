@@ -12,6 +12,7 @@ import { TabTitleInput } from '../tabbar/TabTitleInput';
 import { getAgentIcon } from '../tabbar/TabIcons';
 import { searchPattern } from '../chat/ChatSearch';
 import { HighlightedText } from './HighlightedText';
+import { HistoryNotesIndicator } from './HistoryNotesIndicator';
 import { conversationMenuActions } from './historyGroups';
 
 function handleHistoryRowKeyDown(
@@ -130,6 +131,12 @@ export function HistoryListItem({
             {conversationLength || item.modelId ? <span className="opacity-50">&bull;</span> : null}
             {conversationLength ? <span>{conversationLength}</span> : null}
             {item.modelId ? <span>{item.modelId}</span> : null}
+            {item.hasNotes ? (
+              <>
+                <span className="opacity-50">&bull;</span>
+                <HistoryNotesIndicator conversationId={conversationId} projectPath={item.projectPath} />
+              </>
+            ) : null}
             {showGroup && item.group ? (
               <>
                 <span className="opacity-50">&bull;</span>

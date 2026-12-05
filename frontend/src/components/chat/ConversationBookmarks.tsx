@@ -155,7 +155,7 @@ export function ConversationBookmarks({
         <>
           <div className="flex min-h-6 shrink-0 items-center justify-between gap-2 text-foreground-secondary">
             <span className="truncate">Bookmarks</span>
-            <Tooltip content="Add bookmark" variant="minimal" placement="bottom">
+            <Tooltip content="Add bookmark" variant="minimal" placement="bottom" className="-mr-0.5">
               <button
                 type="button"
                 aria-label="Add bookmark"
@@ -201,7 +201,7 @@ export function ConversationBookmarks({
                   </button>
                   <PopupMenu
                     renderTrigger={(trigger) => (
-                      <RowAction label="Bookmark actions" tooltip="More actions" menu={false} trigger={trigger}>
+                      <RowAction label="Bookmark actions" tooltip="More actions" menu={false} className="group-reveal:mr-1.5" trigger={trigger}>
                         <EllipsisVertical size={14} aria-hidden="true" />
                       </RowAction>
                     )}

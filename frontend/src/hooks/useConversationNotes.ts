@@ -103,6 +103,14 @@ export function useConversationNotes({
       const bookmarks = payload.bookmarks ?? [];
       const hasStoredNotes = Boolean(text || attachments.length > 0 || bookmarks.length > 0);
       if (hasStoredNotes) ref.current.persisted = true;
+      if (
+        text === ref.current.text &&
+        JSON.stringify(attachments) === JSON.stringify(ref.current.attachments) &&
+        JSON.stringify(bookmarks) === JSON.stringify(ref.current.bookmarks)
+      ) {
+        if (hasStoredNotes) setState((prev) => (prev.loadedPersisted ? prev : { ...prev, loadedPersisted: true }));
+        return;
+      }
       ref.current.text = text;
       ref.current.attachments = attachments;
       ref.current.bookmarks = bookmarks;

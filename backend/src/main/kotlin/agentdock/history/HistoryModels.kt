@@ -24,7 +24,8 @@ data class SessionMeta(
     val allAdapterNames: List<String> = emptyList(),
     val pinned: Boolean = false,
     val archived: Boolean = false,
-    val group: String? = null
+    val group: String? = null,
+    val hasNotes: Boolean = false
 )
 
 @Serializable

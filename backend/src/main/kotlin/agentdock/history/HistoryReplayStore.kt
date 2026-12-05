@@ -47,14 +47,15 @@ internal object HistoryReplayStore {
                 cleanId,
                 readConversationNotes(file)?.bookmarks.orEmpty()
             ).toSet()
-            val (storedBookmarks, storedTargets) = if (text.isBlank() && attachments.isEmpty() && bookmarks.isEmpty()) {
+            val trimmedText = text.trim()
+            val (storedBookmarks, storedTargets) = if (trimmedText.isEmpty() && attachments.isEmpty() && bookmarks.isEmpty()) {
                 if (deleteHistoryFileIfExists(file)) {
                     deleteHistoryFileIfExists(HistoryStorage.conversationSearchTextFile(cleanProject, cleanId))
                 }
                 emptyList<JsonObject>() to emptyMap()
             } else {
                 HistoryImageStore.storeBookmarkImages(cleanProject, cleanId, bookmarks).also { (stored, _) ->
-                    file.atomicWriteText(HistoryStorage.json.encodeToString(ConversationNotesData(text, attachments, stored)))
+                    file.atomicWriteText(HistoryStorage.json.encodeToString(ConversationNotesData(trimmedText, attachments, stored)))
                 }
             }
             val currentBookmarkImages = HistoryImageStore.bookmarkImageNames(cleanId, storedBookmarks).toSet()

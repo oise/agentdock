@@ -1,4 +1,4 @@
-import React, { FocusEvent, useState, useRef, useEffect } from 'react';
+//import React, { FocusEvent, useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 
 interface TooltipProps {
@@ -31,18 +31,24 @@ export const Tooltip: React.FC<TooltipProps> = ({
   onShow,
 }) => {
   const [visible, setVisible] = useState(false);
-  const [coords, setCoords] = useState({ x: 0, y: 0 });
+  const [coords, setCoords] = useState({ x: 0, y: 0, flipY: 0 });
   const triggerRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout>>();
   const tooltipRef = useRef<HTMLDivElement>(null);
   const [offset, setOffset] = React.useState(0);
+  const [flipped, setFlipped] = useState(false);
+
+  const effectivePlacement = flipped && placement !== 'right'
+    ? (placement === 'top' ? 'bottom' : 'top')
+    : placement;
 
   const updatePosition = () => {
     if (triggerRef.current) {
       const rect = triggerRef.current.getBoundingClientRect();
       setCoords({
         x: placement === 'right' ? rect.right : rect.left + rect.width / 2,
-        y: placement === 'right' ? rect.top + rect.height / 2 : placement === 'bottom' ? rect.bottom : rect.top
+        y: placement === 'right' ? rect.top + rect.height / 2 : placement === 'bottom' ? rect.bottom : rect.top,
+        flipY: placement === 'bottom' ? rect.top : rect.bottom,
       });
     }
   };
@@ -51,15 +57,24 @@ export const Tooltip: React.FC<TooltipProps> = ({
     if (visible && tooltipRef.current) {
       const rect = tooltipRef.current.getBoundingClientRect();
       const margin = 12;
-      const startOverflow = (placement === 'right' ? rect.top : rect.left) - margin;
-      const endOverflow = (placement === 'right' ? rect.bottom - window.innerHeight : rect.right - window.innerWidth) + margin;
+      if (!flipped && placement !== 'right') {
+        const overflowsTop = placement === 'top' && rect.top < margin && window.innerHeight - coords.flipY > coords.y;
+        const overflowsBottom = placement === 'bottom' && rect.bottom > window.innerHeight - margin && coords.flipY > window.innerHeight - coords.y;
+        if (overflowsTop || overflowsBottom) {
+          setFlipped(true);
+          return;
+        }
+      }
+      const startOverflow = (effectivePlacement === 'right' ? rect.top : rect.left) - offset - margin;
+      const endOverflow = (effectivePlacement === 'right' ? rect.bottom - window.innerHeight : rect.right - window.innerWidth) - offset + margin;
       setOffset(startOverflow < 0 ? -startOverflow : endOverflow > 0 ? -endOverflow : 0);
     }
-  }, [visible, coords.x, coords.y, placement]);
+  }, [visible, coords.x, coords.y, coords.flipY, placement, effectivePlacement, flipped, content]);
 
   const handleMouseEnter = () => {
     clearTimeout(timerRef.current);
     setOffset(0);
+    setFlipped(false);
     updatePosition();
     timerRef.current = setTimeout(() => {
       if (!triggerRef.current?.matches(':hover')) return;
@@ -81,6 +96,7 @@ export const Tooltip: React.FC<TooltipProps> = ({
     }
     if (timerRef.current) clearTimeout(timerRef.current);
     setOffset(0);
+    setFlipped(false);
     updatePosition();
     onShow?.();
     setVisible(true);
@@ -98,13 +114,18 @@ export const Tooltip: React.FC<TooltipProps> = ({
     const handlePointerMove = (event: PointerEvent) => {
       if (!triggerRef.current?.contains(event.target as Node | null)) handleMouseLeave();
     };
+    const handleScroll = (event: Event) => {
+      if (event.target === window || (event.target instanceof Node && event.target.contains(triggerRef.current))) {
+        handleMouseLeave();
+      }
+    };
     window.addEventListener('pointermove', handlePointerMove, true);
-    window.addEventListener('scroll', handleMouseLeave, true);
+    window.addEventListener('scroll', handleScroll, true);
     window.addEventListener('blur', handleMouseLeave);
     return () => {
       if (hideActiveTooltip === handleMouseLeave) hideActiveTooltip = undefined;
       window.removeEventListener('pointermove', handlePointerMove, true);
-      window.removeEventListener('scroll', handleMouseLeave, true);
+      window.removeEventListener('scroll', handleScroll, true);
       window.removeEventListener('blur', handleMouseLeave);
     };
   }, [visible]);
@@ -132,10 +153,10 @@ export const Tooltip: React.FC<TooltipProps> = ({
           className="fixed z-[9999] w-max pointer-events-none"
           style={{ 
             left: coords.x, 
-            top: coords.y,
-            transform: placement === 'right'
+            top: flipped && placement !== 'right' ? coords.flipY : coords.y,
+            transform: effectivePlacement === 'right'
               ? `translate(6px, calc(-50% + ${offset}px))`
-              : placement === 'bottom'
+              : effectivePlacement === 'bottom'
                 ? `translate(calc(-50% + ${offset}px), 6px)`
                 : `translate(calc(-50% + ${offset}px), calc(-100% - 6px))`,
             animation: 'tooltip-in 250ms ease-out forwards',

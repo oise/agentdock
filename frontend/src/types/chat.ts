@@ -312,6 +312,7 @@ export interface HistorySessionMeta {
   pinned?: boolean;
   archived?: boolean;
   group?: string;
+  hasNotes?: boolean;
 }
 
 export interface ContentChunk {

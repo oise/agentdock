@@ -407,7 +407,8 @@ internal object HistorySyncService {
                     },
                     pinned = conversation.pinned,
                     archived = conversation.archived,
-                    group = conversation.group
+                    group = conversation.group,
+                    hasNotes = "${conversation.id}${HistoryStorage.CONVERSATION_NOTES_FILE_SUFFIX}" in conversationFileNames
                 )
             }.sortedWith(compareByDescending<SessionMeta> { it.pinned }.thenByDescending { it.updatedAt })
     }

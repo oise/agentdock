@@ -1,5 +1,6 @@
 import DOMPurify from 'dompurify';
 import type { Config, UponSanitizeAttributeHook, UponSanitizeAttributeHookEvent } from 'dompurify';
+import { isLocalImageHref, localImageUrl } from './imageUrls';
 
 // A slash before any colon identifies a path, allowing local file links with line suffixes.
 const SAFE_URI_PATTERN = /^(?:(?:https?|file):|[A-Za-z]:[\\/]|[^:]*\/|[^:]*$)/i;
@@ -43,16 +44,23 @@ function remoteImageHost(src: string): string | null {
 }
 
 /**
- * Puts a button in place of each image from another host, except [shownImages], so a reply cannot
- * send data to a server in an image address without a click. The template does not load images.
+ * Rewrites local image paths to the unified `images/local/...` endpoint and puts a button in place of
+ * each image from another host, except [shownImages], so a reply cannot send data to a server in an
+ * image address without a click. The template does not load images.
  */
-function holdRemoteImages(html: string, shownImages: ReadonlySet<string>): string {
+function processMarkdownImages(html: string, shownImages: ReadonlySet<string>): string {
   if (!html.includes('<img')) return html;
   const template = document.createElement('template');
   template.innerHTML = html;
-  let held = false;
+  let changed = false;
   template.content.querySelectorAll('img').forEach((img) => {
     const src = img.getAttribute('src') ?? '';
+    if (isLocalImageHref(src)) {
+      img.setAttribute('src', localImageUrl(src, true));
+      img.setAttribute('loading', 'lazy');
+      changed = true;
+      return;
+    }
     const host = remoteImageHost(src);
     if (host === null || shownImages.has(src)) return;
     const label = `Show image from ${host}`;
@@ -65,13 +73,13 @@ function holdRemoteImages(html: string, shownImages: ReadonlySet<string>): strin
     button.setAttribute('data-label', label);
     button.setAttribute('data-remote-image-src', src);
     img.replaceWith(button);
-    held = true;
+    changed = true;
   });
-  return held ? template.innerHTML : html;
+  return changed ? template.innerHTML : html;
 }
 
 export function sanitizeMarkdownHtml(html: string, shownImages = NO_SHOWN_IMAGES): string {
-  return holdRemoteImages(sanitizeMarkdownTags(html), shownImages);
+  return processMarkdownImages(sanitizeMarkdownTags(html), shownImages);
 }
 
 function sanitizeMarkdownTags(html: string): string {

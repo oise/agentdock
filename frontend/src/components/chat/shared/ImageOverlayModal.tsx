@@ -123,46 +123,21 @@ export const ImageOverlayModal: React.FC<ImageOverlayModalProps> = ({ src, onClo
 };
 
 function getDownloadFilename(src: string): string {
-  const name = src.split(/[\\/]/).pop()?.split('?')[0];
-  return name && /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name) ? name : 'image.png';
+  const raw = src.split('?')[0].split(/[\\/]/).pop();
+  if (!raw) return 'image.png';
+  let name = raw;
+  try {
+    name = decodeURIComponent(raw);
+  } catch {
+    // Keep raw segment if it contains a literal `%`.
+  }
+  return /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name) ? name : 'image.png';
 }
 
 async function resolveImageBlob(src: string): Promise<Blob> {
-  if (src.startsWith('data:') || src.startsWith('blob:') || /^https?:/i.test(src)) {
-    const res = await fetch(src);
-    return res.blob();
-  }
-
-  const rawPath = toLocalPath(src);
-  const dataUrl = await fetchLocalImageDataUrl(rawPath);
-  if (!dataUrl) throw new Error('Failed to read local image file');
-
-  const [header, base64] = dataUrl.split(',');
-  const mime = /data:([^;]+)/.exec(header)?.[1] || 'image/png';
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return new Blob([bytes], { type: mime });
-}
-
-function toLocalPath(src: string): string {
-  const decoded = decodeURIQuietly(src);
-  if (!/^file:/i.test(decoded)) return decoded;
-
-  try {
-    const url = new URL(decoded);
-    return decodeURIComponent(url.pathname.replace(/^\/([A-Za-z]:\/)/, '$1'));
-  } catch {
-    return decoded;
-  }
-}
-
-function decodeURIQuietly(path: string): string {
-  try {
-    return decodeURI(path);
-  } catch {
-    return path;
-  }
+  const res = await fetch(src);
+  if (!res.ok) throw new Error(`Failed to load image (${res.status})`);
+  return res.blob();
 }
 
 async function convertBlobToPng(blob: Blob): Promise<Blob> {
@@ -183,25 +158,4 @@ async function convertBlobToPng(blob: Blob): Promise<Blob> {
   } finally {
     bitmap.close();
   }
-}
-
-function fetchLocalImageDataUrl(path: string): Promise<string | null> {
-  if (typeof window.__readLocalImage !== 'function') return Promise.resolve(null);
-
-  return new Promise((resolve) => {
-    const prevHandler = window.__onLocalImageResult;
-    let timer: number | undefined;
-
-    const cleanup = (url: string | null) => {
-      window.clearTimeout(timer);
-      window.__onLocalImageResult = prevHandler;
-      resolve(url);
-    };
-
-    window.__onLocalImageResult = (result) => {
-      if (result?.path === path) cleanup(result.dataUrl || null);
-    };
-    timer = window.setTimeout(() => cleanup(null), 15000);
-    window.__readLocalImage?.(path);
-  });
 }

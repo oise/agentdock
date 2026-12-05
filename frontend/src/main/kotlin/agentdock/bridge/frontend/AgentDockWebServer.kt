@@ -152,7 +152,8 @@ internal class AgentDockWebServer : Disposable {
     private fun handle(exchange: HttpExchange) {
         val path = exchange.requestURI.path
         val fileMatch = FILE_PATH.matchEntire(path)
-        val match = if (fileMatch == null) PAGE_PATH.matchEntire(path) else null
+        val imageMatch = if (fileMatch == null) IMAGE_PATH.matchEntire(path) else null
+        val match = if (fileMatch == null && imageMatch == null) PAGE_PATH.matchEntire(path) else null
         // Previewed project files run on 127.0.0.1 so their scripts have a different origin from Agent Dock on localhost.
         val host = exchange.requestHeaders.getFirst("Host")?.substringBefore(':')?.lowercase()
         if ((fileMatch != null) != (host == FILE_HOST)) return respond(exchange, 403)
@@ -160,10 +161,7 @@ internal class AgentDockWebServer : Disposable {
         exchange.responseHeaders.set("Cache-Control", "no-store")
         // Another web page could otherwise take the UI over unseen in a frame.
         exchange.responseHeaders.set("Content-Security-Policy", if (fileMatch != null) "frame-ancestors 'self'" else "frame-ancestors 'none'")
-        val query = exchange.requestURI.rawQuery.orEmpty().split('&').associate {
-            val (name, value) = (it.split('=', limit = 2) + "").take(2)
-            name to URLDecoder.decode(value, Charsets.UTF_8)
-        }
+        val query = parseQueryParams(exchange.requestURI.rawQuery)
         val isPage = path == "/" || match?.groupValues?.get(2) == "" || fileMatch != null
         // Other web pages may link to the pages but not send the requests that control the UI.
         val site = exchange.requestHeaders.getFirst("Sec-Fetch-Site")
@@ -192,6 +190,17 @@ internal class AgentDockWebServer : Disposable {
                 runBlocking(Dispatchers.IO) { AgentDockRpcApi.getInstance().readProjectFile(project.projectId(), relativePath) }
             }.getOrElse { return respond(exchange, 502) } ?: return respond(exchange, 404)
             return respondBytes(exchange, 200, file.bytes, file.contentType)
+        }
+        if (imageMatch != null) {
+            val (name, kind, target) = imageMatch.destructured
+            val project = findProject(name) ?: return respond(exchange, 404)
+            val image = runCatching {
+                runBlocking(Dispatchers.IO) { readImageResource(project, kind, target, query["path"]) }
+            }.getOrElse { return respond(exchange, 502) } ?: return respond(exchange, 404)
+            exchange.responseHeaders.set("Content-Security-Policy", IMAGE_CSP)
+            exchange.responseHeaders.set("X-Content-Type-Options", "nosniff")
+            if (kind == "stored") exchange.responseHeaders.set("Cache-Control", IMMUTABLE_IMAGE_CACHE)
+            return respondBytes(exchange, 200, image.bytes, image.contentType)
         }
         val (name, action) = match?.destructured ?: return respond(exchange, 404)
         val project = findProject(name) ?: return respond(exchange, 404)
@@ -330,8 +339,31 @@ internal class AgentDockWebServer : Disposable {
         private const val HTML = "text/html; charset=utf-8"
         private const val FILE_HOST = "127.0.0.1"
         private val FILE_PATH = Regex("/([^/]+)/file/(.+)")
+        private val IMAGE_PATH = Regex("/([^/]+)/images/(stored|local)/(.+)")
         private val PAGE_PATH = Regex("/(.+)/(\\w*)")
 
         fun getInstance(): AgentDockWebServer = ApplicationManager.getApplication().getService(AgentDockWebServer::class.java)
     }
+}
+
+internal const val IMAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+internal const val IMMUTABLE_IMAGE_CACHE = "private, max-age=31536000, immutable"
+
+internal fun parseQueryParams(rawQuery: String?): Map<String, String> =
+    rawQuery.orEmpty().split('&').associate {
+        val (name, value) = (it.split('=', limit = 2) + "").take(2)
+        name to URLDecoder.decode(value, Charsets.UTF_8)
+    }
+
+internal suspend fun readImageResource(
+    project: Project,
+    kind: String,
+    target: String,
+    pathParam: String?,
+): agentdock.rpc.ProjectFileResponse? = when (kind) {
+    "stored" -> AgentDockRpcApi.getInstance().readStoredImage(project.projectId(), target)
+    "local" -> pathParam?.takeIf { it.isNotBlank() }?.let {
+        AgentDockRpcApi.getInstance().readLocalImage(project.projectId(), it)
+    }
+    else -> null
 }

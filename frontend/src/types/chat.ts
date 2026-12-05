@@ -33,7 +33,7 @@ export interface TextBlock { type: 'text'; text: string; }
 /** A user's form reply within an existing prompt, rather than a new prompt. */
 export interface ElicitationAnswer { question: string; answer: string; }
 export interface ElicitationAnswerBlock { type: 'elicitation_answer'; text: string; answers?: ElicitationAnswer[]; }
-// A stored prompt's image has an empty `data` and is loaded by its `storedImage`; see ACPBridge.requestStoredImage.
+// A stored prompt's image has an empty `data` and is served by `storedImageUrl(storedImage)`.
 export interface ImageBlock { type: 'image'; data: string; mimeType: string; isInline?: boolean; storedImage?: string; }
 export interface AudioBlock { type: 'audio'; data: string; mimeType: string; isInline?: boolean; }
 export interface VideoBlock { type: 'video'; data: string; mimeType: string; name?: string; path?: string; isInline?: boolean; }
@@ -769,10 +769,6 @@ declare global {
     __searchFiles?: (payload: string) => void;
     __requestFileIcon?: (path: string) => void;
     __onFileIconResult?: (result: { path: string; icon: string }) => void;
-    __readLocalImage?: (path: string) => void;
-    __onLocalImageResult?: (result: { path: string; dataUrl: string }) => void;
-    __readStoredImage?: (image: string) => void;
-    __onStoredImageResult?: (result: { image: string; data: string }) => void;
     __onThemeChanged?: () => void;
     __loadMcpServers?: () => void;
     __saveMcpServers?: (json: string) => void;

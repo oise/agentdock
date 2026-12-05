@@ -120,11 +120,11 @@ object AgentDockHistoryService {
         }
     }
 
-    /** The base64 data of a stored prompt or tool call image; see [HistoryImageStore]. */
-    fun readStoredImage(projectPath: String?, ref: String): String? {
+    /** The raw bytes and MIME type of a stored prompt, tool call, or bookmark image; see [HistoryImageStore]. */
+    fun readStoredImage(projectPath: String?, ref: String): Pair<ByteArray, String>? {
         val cleanProjectPath = canonicalHistoryProjectPath(projectPath)
         if (cleanProjectPath.isBlank()) return null
-        return runCatching { HistoryImageStore.readImage(cleanProjectPath, ref) }.getOrNull()
+        return runCatching { HistoryImageStore.readImageBytes(cleanProjectPath, ref) }.getOrNull()
     }
 
     fun saveConversationTranscript(projectPath: String?, conversationId: String, transcriptText: String): String? {

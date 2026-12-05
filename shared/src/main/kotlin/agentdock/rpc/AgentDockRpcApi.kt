@@ -81,6 +81,10 @@ interface AgentDockRpcApi : RemoteApi<Unit> {
 
     suspend fun readProjectFile(projectId: ProjectId, relativePath: String): ProjectFileResponse?
 
+    suspend fun readStoredImage(projectId: ProjectId, ref: String): ProjectFileResponse?
+
+    suspend fun readLocalImage(projectId: ProjectId, path: String): ProjectFileResponse?
+
     companion object {
         suspend fun getInstance(): AgentDockRpcApi =
             RemoteApiProviderService.resolve(remoteApiDescriptor<AgentDockRpcApi>())

@@ -8,7 +8,7 @@ import { listClassName, parseMarkdownLists, type MarkdownList, type MarkdownList
 import { openFile } from '../../utils/openFile';
 import { copyPrompt } from '../../utils/promptClipboard';
 import { imageDataSrc } from '../../utils/toolCallImages';
-import { ACPBridge } from '../../utils/bridge';
+import { storedImageUrl } from '../../utils/imageUrls';
 
 interface UserMessageProps {
   message: Message;
@@ -66,32 +66,20 @@ function splitBlocks(message: Message) {
   return { inline, trailing };
 }
 
-// The image's data, loaded when the history stores it apart from the chat.
-function useImageData(image: ImageBlock): string | null {
-  const [stored, setStored] = useState<string | null>(null);
-  useEffect(() => {
-    if (image.data || !image.storedImage) return;
-    let active = true;
-    ACPBridge.requestStoredImage(image.storedImage).then((data) => {
-      if (active) setStored(data);
-    });
-    return () => {
-      active = false;
-    };
-  }, [image.data, image.storedImage]);
-  return image.data || stored;
+function imageBlockSrc(image: ImageBlock): string | null {
+  if (image.data) return imageDataSrc(image.data, image.mimeType);
+  return image.storedImage ? storedImageUrl(image.storedImage) : null;
 }
 
 function InlineImage({ image, onImageClick }: { image: ImageBlock; onImageClick: (src: string) => void }) {
-  const data = useImageData(image);
-  if (!data) return null;
-  const src = imageDataSrc(data, image.mimeType);
+  const src = imageBlockSrc(image);
+  if (!src) return null;
   return <ImageChip src={src} onClick={() => onImageClick(src)} />;
 }
 
 function TrailingImage({ image, id, onImageClick }: { image: ImageBlock; id: string; onImageClick: (src: string) => void }) {
-  const data = useImageData(image);
-  return <AttachmentItem att={{ id, name: 'Image', mimeType: image.mimeType, data: data ?? undefined }} onImageClick={onImageClick} />;
+  const imageSrc = imageBlockSrc(image) ?? undefined;
+  return <AttachmentItem att={{ id, name: 'Image', mimeType: image.mimeType, imageSrc }} onImageClick={onImageClick} />;
 }
 
 // Stands for the inline block at an index, so that lists hold the chips and images among their text.

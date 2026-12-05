@@ -1,3 +1,5 @@
+import { toLocalImagePath } from './imageUrls';
+
 const IMAGE_PATH = /\.(png|jpe?g|gif|webp|bmp|svg)(?:$|[?#])/i;
 
 // `stored` names an image the history keeps apart from the conversation, loaded when it is shown.
@@ -34,7 +36,7 @@ export function extractToolCallImages(json: Record<string, any>): ToolCallImage[
     const value = output[key];
     if (typeof value !== 'string' || !IMAGE_PATH.test(value)) continue;
     if (/^https?:\/\//i.test(value)) return [{ src: value }];
-    return [{ path: toLocalPath(value) }];
+    return [{ path: toLocalImagePath(value) }];
   }
 
   const result = typeof output.result === 'string' ? output.result.trim() : '';
@@ -57,35 +59,6 @@ export function isInlineImageText(text: string): boolean {
   return trimmed.startsWith('data:image/')
     || trimmed.startsWith('iVBORw')
     || trimmed.startsWith('/9j/');
-}
-
-export function readLocalImage(path: string): Promise<string | null> {
-  if (typeof window.__readLocalImage !== 'function') return Promise.resolve(null);
-  return new Promise((resolve) => {
-    const previous = window.__onLocalImageResult;
-    let timer: number | undefined;
-    const finish = (url: string | null) => {
-      window.clearTimeout(timer);
-      window.__onLocalImageResult = previous;
-      resolve(url);
-    };
-    window.__onLocalImageResult = (result) => {
-      if (result?.path === path) finish(result.dataUrl || null);
-    };
-    timer = window.setTimeout(() => finish(null), 15000);
-    window.__readLocalImage?.(path);
-  });
-}
-
-function toLocalPath(src: string): string {
-  const trimmed = src.trim();
-  if (!/^file:/i.test(trimmed)) return trimmed.replace(/\\/g, '/');
-  try {
-    const url = new URL(trimmed);
-    return decodeURIComponent(url.pathname.replace(/^\/([A-Za-z]:\/)/, '$1'));
-  } catch {
-    return trimmed.replace(/^file:\/\//i, '').replace(/^\/([A-Za-z]:\/)/, '$1');
-  }
 }
 
 function asObject(value: unknown): Record<string, any> | null {

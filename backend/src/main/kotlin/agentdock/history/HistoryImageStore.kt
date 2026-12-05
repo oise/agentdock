@@ -25,6 +25,7 @@ import java.util.Base64
 internal object HistoryImageStore {
     const val STORED_IMAGE_KEY = "storedImage"
     private val imageExtensions = mapOf("image/png" to "png", "image/jpeg" to "jpg", "image/gif" to "gif", "image/webp" to "webp")
+    private val imageMimeTypes = imageExtensions.entries.associate { (mime, ext) -> ext to mime }
     private val fileNamePattern = Regex("[0-9a-f]{64}\\.(${imageExtensions.values.joinToString("|")})")
 
     /**
@@ -141,11 +142,12 @@ internal object HistoryImageStore {
         if (used.isEmpty()) dir.delete()
     }
 
-    /** The base64 data of the image [ref] names, or `null` when it is gone. */
-    fun readImage(projectPath: String, ref: String): String? {
+    /** The raw bytes and MIME type of the image [ref] names, or `null` when it is gone. */
+    fun readImageBytes(projectPath: String, ref: String): Pair<ByteArray, String>? {
         val (conversationId, name) = parseRef(JsonPrimitive(ref)) ?: return null
+        val mimeType = imageMimeTypes[name.substringAfterLast('.', "").lowercase()] ?: return null
         val file = File(HistoryStorage.conversationImagesDir(projectPath, conversationId), name)
-        return if (file.isFile) Base64.getEncoder().encodeToString(file.readBytes()) else null
+        return if (file.isFile) file.readBytes() to mimeType else null
     }
 
     private fun storeToolCallImages(event: JsonObject, storeImage: (JsonObject) -> JsonObject): JsonObject {

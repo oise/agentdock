@@ -1,6 +1,6 @@
 import type { Message, RichContentBlock } from '../types/chat';
 import { plainTextFromBlocks } from '../hooks/chatSession/messageBasics';
-import { ACPBridge } from './bridge';
+import { storedImageUrl } from './imageUrls';
 
 const PREFIX = 'agentdock-prompt:v1:';
 export const PROMPT_MIME = 'application/x-agentdock-prompt';
@@ -63,10 +63,29 @@ export function pastedPrompt(text: string): RichContentBlock[] | null {
 export async function withStoredImageData(blocks: RichContentBlock[]): Promise<RichContentBlock[]> {
   const loaded = await Promise.all(blocks.map(async (block) => {
     if (block.type !== 'image' || block.data || !block.storedImage) return block;
-    const data = await ACPBridge.requestStoredImage(block.storedImage);
+    const data = await fetchStoredImageBase64(block.storedImage);
     return data ? { ...block, data } : null;
   }));
   return loaded.filter((block): block is RichContentBlock => block !== null);
+}
+
+async function fetchStoredImageBase64(ref: string): Promise<string | null> {
+  try {
+    const res = await fetch(storedImageUrl(ref));
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    return await new Promise<string | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = typeof reader.result === 'string' ? reader.result : '';
+        resolve(result.includes(',') ? result.split(',', 2)[1] : null);
+      };
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
 }
 
 function isPromptBlock(value: unknown): boolean {

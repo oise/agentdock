@@ -6,6 +6,7 @@ interface Attachment {
   name: string;
   mimeType: string;
   data?: string;
+  imageSrc?: string;
   path?: string;
 }
 
@@ -16,13 +17,14 @@ interface AttachmentItemProps {
 }
 
 export function AttachmentItem({ att, onRemove, onImageClick }: AttachmentItemProps) {
-  const isImage = att.mimeType.startsWith('image/') && att.data;
+  const imageSrc = att.imageSrc ?? (att.mimeType.startsWith('image/') && att.data ? `data:${att.mimeType};base64,${att.data}` : undefined);
+  const isImage = Boolean(imageSrc);
   const isClickable = isImage || !!att.path;
 
   const onClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (isImage && onImageClick) {
-      onImageClick(`data:${att.mimeType};base64,${att.data}`);
+    if (imageSrc && onImageClick) {
+      onImageClick(imageSrc);
     } else if (att.path) {
       openFile(att.path);
     }
@@ -38,8 +40,8 @@ export function AttachmentItem({ att, onRemove, onImageClick }: AttachmentItemPr
           transition-colors focus-visible:text-foreground ${isClickable ? 'cursor-pointer' : 'cursor-default'}`}
       >
         <div className="flex-shrink-0 w-3 h-3 flex items-center justify-center overflow-hidden">
-          {isImage ? (
-            <img src={`data:${att.mimeType};base64,${att.data}`} alt="" className="w-full h-full object-cover rounded-[1px]"/>
+          {imageSrc ? (
+            <img src={imageSrc} alt="" loading="lazy" className="w-full h-full object-cover rounded-[1px]"/>
           ) : (
             <FileIcon mimeType={att.mimeType}/>
           )}

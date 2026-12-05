@@ -31,6 +31,8 @@ import org.cef.browser.CefFrame
 import org.cef.handler.CefLifeSpanHandlerAdapter
 import org.cef.handler.CefLoadHandlerAdapter
 import org.cef.handler.CefRequestHandlerAdapter
+import org.cef.handler.CefResourceRequestHandler
+import org.cef.misc.BoolRef
 import org.cef.network.CefRequest
 import java.awt.AWTEvent
 import java.awt.BorderLayout
@@ -80,6 +82,9 @@ class AgentDockUiHost(
         private set
     private var browserStarted = false
     private var browser: JBCefBrowser? = null
+    @Volatile
+    private var pageHtml: ByteArray = ByteArray(0)
+    private val jcefResources = AgentDockJcefResources(project, scope) { pageHtml }
     @Volatile
     private var bridge: FrontendBridge? = null
     private var jcefUi: JcefUi? = null
@@ -352,13 +357,26 @@ class AgentDockUiHost(
      */
     private fun installNavigationGuard(browser: JBCefBrowser, bridge: FrontendBridge) {
         val leave = { url: String? ->
-            if (url != null && (url.startsWith("https://") || url.startsWith("http://"))) bridge.openUrl(url)
+            if (url != null && !url.startsWith(PAGE_ORIGIN) && (url.startsWith("https://") || url.startsWith("http://"))) {
+                bridge.openUrl(url)
+            }
             true
         }
         browser.jbCefClient.addRequestHandler(object : CefRequestHandlerAdapter() {
             override fun onBeforeBrowse(
                 cefBrowser: CefBrowser, frame: CefFrame, request: CefRequest, userGesture: Boolean, isRedirect: Boolean,
-            ): Boolean = !request.url.startsWith(LOAD_HTML_URL_PREFIX) && leave(request.url)
+            ): Boolean = request.url != PAGE_URL && leave(request.url)
+
+            override fun getResourceRequestHandler(
+                cefBrowser: CefBrowser?,
+                frame: CefFrame?,
+                request: CefRequest?,
+                isNavigation: Boolean,
+                isDownload: Boolean,
+                requestInitiator: String?,
+                disableDefaultHandling: BoolRef?,
+            ): CefResourceRequestHandler? =
+                if (request?.url?.startsWith(PAGE_URL) == true) jcefResources else null
         }, browser.cefBrowser)
         browser.jbCefClient.addLifeSpanHandler(object : CefLifeSpanHandlerAdapter() {
             override fun onBeforePopup(
@@ -381,7 +399,12 @@ class AgentDockUiHost(
     }
 
     private fun loadContent(browser: JBCefBrowser) {
-        browser.loadHTML(AssetLoader.loadAndInlineAssets(javaClass))
+        pageHtml = AssetLoader.loadAndInlineAssets(javaClass).toByteArray(Charsets.UTF_8)
+        if (browser.cefBrowser.url == PAGE_URL) {
+            browser.cefBrowser.reloadIgnoreCache()
+        } else {
+            browser.loadURL(PAGE_URL)
+        }
     }
 
     private fun applyUiZoom(percent: Int) {
@@ -439,8 +462,9 @@ class AgentDockUiHost(
     companion object {
         const val TOOL_WINDOW_ID = "Agent Dock"
 
-        /** The URL `JBCefBrowser.loadHTML` gives the page it loads (`JBCefFileSchemeHandlerFactory`). */
-        private const val LOAD_HTML_URL_PREFIX = "file:///jbcefbrowser/"
+        /** Virtual origin served by [AgentDockJcefResources] (`.localhost` is a Chromium secure context). */
+        private const val PAGE_ORIGIN = "http://agentdock.localhost"
+        private const val PAGE_URL = "$PAGE_ORIGIN/"
 
         fun getInstance(project: Project): AgentDockUiHost =
             project.getService(AgentDockUiHost::class.java)

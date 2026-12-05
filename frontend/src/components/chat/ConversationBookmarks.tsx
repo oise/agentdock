@@ -1,13 +1,12 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useState } from 'react';
 import type { ClipboardEvent as ReactClipboardEvent } from 'react';
 import { Copy, EllipsisVertical, FileText, Globe, ImageOff, MessageSquare, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type { ConversationNotesController } from '../../hooks/useConversationNotes';
 import type { ConversationBookmark, Message } from '../../types/chat';
-import { ACPBridge } from '../../utils/bridge';
 import { parseLocalFileTarget } from '../../utils/linkClicks';
 import { openFile } from '../../utils/openFile';
 import { createBookmarkId, parsePromptTarget, promptBookmarkTitle } from '../../utils/promptBookmarks';
-import { imageDataSrc } from '../../utils/toolCallImages';
+import { storedImageUrl } from '../../utils/imageUrls';
 import { RowAction, rowButtonClassName, rowFocusClassName, sidebarRowClassName } from '../tabbar/rows';
 import { useTabReordering } from '../tabbar/useTabReordering';
 import { Button } from '../ui/Button';
@@ -341,22 +340,10 @@ const BookmarkedImage = memo(function BookmarkedImage({
   onOpen: (src: string) => void;
   previewImage: string | null;
 }) {
-  // undefined = loading, null = missing, string = ready.
-  const [src, setSrc] = useState<string | null | undefined>(() => (target.startsWith('data:') ? target : undefined));
+  const src = target.startsWith('data:') ? target : storedImageUrl(target);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (src !== undefined) return;
-    let active = true;
-    ACPBridge.requestStoredImage(target).then((data) => {
-      if (!active) return;
-      const ext = target.split('.').pop()?.toLowerCase();
-      const mime = ext === 'jpg' ? 'image/jpeg' : ext === 'gif' ? 'image/gif' : ext === 'webp' ? 'image/webp' : 'image/png';
-      setSrc(data ? imageDataSrc(data, mime) : null);
-    });
-    return () => { active = false; };
-  }, [target, src]);
-
-  if (src === null) {
+  if (failedSrc === src) {
     return (
       <Tooltip content="Image unavailable" variant="minimal" className="flex h-full w-full">
         <div className="flex h-full w-full items-center justify-center text-foreground-secondary">
@@ -365,7 +352,6 @@ const BookmarkedImage = memo(function BookmarkedImage({
       </Tooltip>
     );
   }
-  if (!src) return null;
   const isOpen = previewImage === src;
   return (
     <button
@@ -374,7 +360,7 @@ const BookmarkedImage = memo(function BookmarkedImage({
       aria-label={isOpen ? 'Close bookmarked image' : 'Open bookmarked image'}
       className={`block h-full w-full ${isOpen ? 'cursor-zoom-out' : 'cursor-zoom-in'} ${rowFocusClassName}`}
     >
-      <img src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
+      <img src={src} alt="" loading="lazy" onError={() => setFailedSrc(src)} className="h-full w-full object-cover" />
     </button>
   );
 });

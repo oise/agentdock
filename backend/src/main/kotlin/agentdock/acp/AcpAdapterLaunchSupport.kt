@@ -81,9 +81,7 @@ internal fun buildAdapterLaunchCommand(
             "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", launchFile.absolutePath
         )
         name.endsWith(".js") || name.endsWith(".mjs") -> {
-            val node = AcpNodeRuntimeResolver.resolveAvailable()?.node
-                ?: if (AcpExecutionMode.isWindowsHost()) "node.exe" else "node"
-            mutableListOf(node, launchFile.absolutePath)
+            mutableListOf(AcpNodeRuntimeResolver.resolveNodeCommand(), launchFile.absolutePath)
         }
         else -> mutableListOf(launchFile.absolutePath)
     }

@@ -42,6 +42,9 @@ internal object AcpNodeRuntimeResolver {
         return null
     }
 
+    fun resolveNodeCommand(): String =
+        resolveAvailable()?.node ?: if (AcpExecutionMode.isWindowsHost()) "node.exe" else "node"
+
     fun applyTo(builder: ProcessBuilder, runtime: AcpNodeRuntime) {
         AcpProcessEnvironment.applyTo(builder, runtime.pathEntries)
     }

@@ -290,6 +290,7 @@ export interface ConversationNotesPayload {
   attachments?: ChatAttachment[];
   bookmarks?: ConversationBookmark[];
   storedBookmarkTargets?: Record<string, string>;
+  updatedBookmarks?: ConversationBookmark[];
 }
 
 export interface HistorySessionMeta {
@@ -619,6 +620,7 @@ export interface GlobalSettings {
   gitCommitGeneration: GitCommitGenerationSettings;
   systemInstructionsEnabled: boolean;
   notesPanelEnabled: boolean;
+  bookmarksMcpEnabled: boolean;
   quotaWidgetEnabled: boolean;
   openInEditor: boolean;
   browserAccessEnabled: boolean;
@@ -696,7 +698,7 @@ declare global {
       conversationId: string;
       text: string;
       attachments: ChatAttachment[];
-      bookmarks: ConversationBookmark[];
+      bookmarks?: ConversationBookmark[];
     }) => void;
     __loadHistoryConversation?: (conversationId: string, projectPath: string, historyConversationId: string) => void;
     __attachChat?: (chatId: string, projectPath: string) => void;

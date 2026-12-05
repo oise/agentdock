@@ -1,13 +1,21 @@
 package agentdock.acp
 
+import agentdock.mcp.BookmarksMcpServer
+import agentdock.mcp.McpConfigStore
+import agentdock.mcp.McpServerConfig
 import com.agentclientprotocol.model.EnvVariable
 import com.agentclientprotocol.model.HttpHeader
 import com.agentclientprotocol.model.McpServer
-import agentdock.mcp.McpConfigStore
-import agentdock.mcp.McpServerConfig
+import com.intellij.openapi.project.Project
 
-internal fun buildMcpServers(): List<McpServer> =
-    McpConfigStore.loadEnabled().mapNotNull { it.toSdkMcpServer() }
+internal fun buildMcpServers(
+    project: Project,
+    conversationId: String,
+    supportsHttp: Boolean
+): List<McpServer> = buildList {
+    addAll(McpConfigStore.loadEnabled().mapNotNull { it.toSdkMcpServer() })
+    BookmarksMcpServer.getInstance().registerSession(project, conversationId, supportsHttp)?.let(::add)
+}
 
 private fun McpServerConfig.toSdkMcpServer(): McpServer? = when (transport) {
     "stdio" -> {

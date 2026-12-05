@@ -543,7 +543,7 @@ export const ACPBridge = {
     conversationId: string,
     text: string,
     attachments: ChatAttachment[],
-    bookmarks: ConversationBookmark[],
+    bookmarks?: ConversationBookmark[],
     projectPath?: string,
   ) => {
     window.__saveConversationNotes?.({ conversationId, text, attachments, bookmarks, projectPath });

@@ -76,7 +76,10 @@ internal suspend fun AcpClientService.startAgent(
                     createSharedSessionOperations(sessionId.value)
                 }
 
-                val params = SessionCreationParameters(cwd = cwd, mcpServers = buildMcpServers())
+                val params = SessionCreationParameters(
+                    cwd = cwd,
+                    mcpServers = buildMcpServers(project, chatId, sharedProc.mcpHttpAvailable)
+                )
                 val session = createOrResumeSession(client, params, factory, resumeSessionId)
 
                 context.session = session
@@ -249,7 +252,10 @@ internal suspend fun AcpClientService.loadSessionIntoContext(
         createSharedSessionOperations(sessionId.value)
     }
 
-    val params = SessionCreationParameters(cwd = cwd, mcpServers = buildMcpServers())
+    val params = SessionCreationParameters(
+        cwd = cwd,
+        mcpServers = buildMcpServers(project, context.chatId, sharedProc.mcpHttpAvailable)
+    )
     val session = client.loadSession(SessionId(sessionId), params, factory)
 
     context.sessionIdRef.set(session.sessionId.value)

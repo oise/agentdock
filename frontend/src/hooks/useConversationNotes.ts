@@ -45,14 +45,16 @@ export function useConversationNotes({
     loadRevision: 1,
   });
   const persisted = hasCompletedPrompt || state.loadedPersisted;
-  const ref = useRef({ ...state, persisted });
+  const ref = useRef({ ...state, persisted, bookmarksDirty: initialDirty });
   ref.current.persisted = persisted;
 
   const flushSave = useCallback(() => {
     if (!ref.current.dirty || !ref.current.persisted) return;
     const inline = ref.current.attachments.filter((item) => item.isInline !== false);
-    ACPBridge.saveConversationNotes(conversationId, ref.current.text, inline, ref.current.bookmarks, projectPath);
+    const bookmarksToSave = ref.current.bookmarksDirty ? ref.current.bookmarks : undefined;
+    ACPBridge.saveConversationNotes(conversationId, ref.current.text, inline, bookmarksToSave, projectPath);
     ref.current.dirty = false;
+    ref.current.bookmarksDirty = false;
     setState((prev) => (prev.dirty ? { ...prev, dirty: false } : prev));
   }, [conversationId, projectPath]);
 
@@ -61,6 +63,7 @@ export function useConversationNotes({
     immediate = false,
   ) => {
     Object.assign(ref.current, patch, { dirty: true });
+    if ('bookmarks' in patch) ref.current.bookmarksDirty = true;
     setState((prev) => ({ ...prev, ...patch, dirty: true }));
     if (immediate) flushSave();
   }, [flushSave]);
@@ -95,6 +98,18 @@ export function useConversationNotes({
         if (!changed) return;
         ref.current.bookmarks = merged;
         setState((prev) => ({ ...prev, bookmarks: merged }));
+        return;
+      }
+      if (payload.updatedBookmarks) {
+        const nextBookmarks = payload.updatedBookmarks;
+        ref.current.bookmarks = nextBookmarks;
+        ref.current.bookmarksDirty = false;
+        if (nextBookmarks.length > 0) ref.current.persisted = true;
+        setState((prev) => ({
+          ...prev,
+          bookmarks: nextBookmarks,
+          loadedPersisted: prev.loadedPersisted || nextBookmarks.length > 0,
+        }));
         return;
       }
       if (ref.current.dirty) return;

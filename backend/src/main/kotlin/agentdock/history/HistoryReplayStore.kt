@@ -20,11 +20,16 @@ internal object HistoryReplayStore {
         }.getOrNull()
     }
 
+    private fun resolveConversationKey(projectPath: String?, conversationId: String): Pair<String, String>? {
+        val cleanProject = canonicalHistoryProjectPath(projectPath)
+        val cleanId = runCatching { HistoryStorage.requireSafeConversationId(conversationId) }.getOrNull()
+        if (cleanProject.isBlank() || cleanId == null) return null
+        return cleanProject to cleanId
+    }
+
     fun loadConversationNotes(projectPath: String?, conversationId: String): ConversationNotesData {
         synchronized(HistoryConversationIndexService) {
-            val cleanProject = canonicalHistoryProjectPath(projectPath)
-            val cleanId = runCatching { HistoryStorage.requireSafeConversationId(conversationId) }.getOrNull()
-            if (cleanProject.isBlank() || cleanId == null) return ConversationNotesData()
+            val (cleanProject, cleanId) = resolveConversationKey(projectPath, conversationId) ?: return ConversationNotesData()
             return readConversationNotes(HistoryStorage.conversationNotesFile(cleanProject, cleanId))
                 ?: ConversationNotesData()
         }
@@ -35,36 +40,76 @@ internal object HistoryReplayStore {
         conversationId: String,
         text: String,
         attachments: List<JsonObject>,
-        bookmarks: List<JsonObject> = emptyList()
+        bookmarks: List<JsonObject>? = null
     ): Map<String, String> {
         synchronized(HistoryConversationIndexService) {
-            val cleanProject = canonicalHistoryProjectPath(projectPath)
-            val cleanId = runCatching { HistoryStorage.requireSafeConversationId(conversationId) }.getOrNull()
-            if (cleanProject.isBlank() || cleanId == null) return emptyMap()
-            if (HistoryStorage.readExistingProjectIndex(cleanProject).none { it.id == cleanId }) return emptyMap()
+            val (cleanProject, cleanId) = resolveConversationKey(projectPath, conversationId) ?: return emptyMap()
             val file = HistoryStorage.conversationNotesFile(cleanProject, cleanId)
-            val previousBookmarkImages = HistoryImageStore.bookmarkImageNames(
+            if (!file.isFile && HistoryStorage.readExistingProjectIndex(cleanProject).none { it.id == cleanId }) return emptyMap()
+            val previousBookmarks = readConversationNotes(file)?.bookmarks.orEmpty()
+            return writeConversationNotesLocked(
+                cleanProject,
                 cleanId,
-                readConversationNotes(file)?.bookmarks.orEmpty()
-            ).toSet()
-            val trimmedText = text.trim()
-            val (storedBookmarks, storedTargets) = if (trimmedText.isEmpty() && attachments.isEmpty() && bookmarks.isEmpty()) {
-                if (deleteHistoryFileIfExists(file)) {
-                    deleteHistoryFileIfExists(HistoryStorage.conversationSearchTextFile(cleanProject, cleanId))
-                }
-                emptyList<JsonObject>() to emptyMap()
-            } else {
-                HistoryImageStore.storeBookmarkImages(cleanProject, cleanId, bookmarks).also { (stored, _) ->
-                    file.atomicWriteText(HistoryStorage.json.encodeToString(ConversationNotesData(trimmedText, attachments, stored)))
-                }
-            }
-            val currentBookmarkImages = HistoryImageStore.bookmarkImageNames(cleanId, storedBookmarks).toSet()
-            if (previousBookmarkImages.any { it !in currentBookmarkImages }) {
-                val dataImages = HistoryImageStore.referencedImageNames(HistoryStorage.conversationDataFile(cleanProject, cleanId))
-                HistoryImageStore.deleteUnusedImages(cleanProject, cleanId, dataImages + currentBookmarkImages)
-            }
-            return storedTargets
+                file,
+                previousBookmarks,
+                text,
+                attachments,
+                bookmarks ?: previousBookmarks
+            ).second
         }
+    }
+
+    fun <T> updateConversationBookmarks(
+        projectPath: String?,
+        conversationId: String,
+        transform: (List<JsonObject>) -> Pair<List<JsonObject>?, T>
+    ): Pair<List<JsonObject>?, T>? {
+        synchronized(HistoryConversationIndexService) {
+            val (cleanProject, cleanId) = resolveConversationKey(projectPath, conversationId) ?: return null
+            val file = HistoryStorage.conversationNotesFile(cleanProject, cleanId)
+            val current = readConversationNotes(file) ?: ConversationNotesData()
+            val (nextBookmarks, result) = transform(current.bookmarks)
+            if (nextBookmarks == null) return null to result
+            val (storedBookmarks, _) = writeConversationNotesLocked(
+                cleanProject,
+                cleanId,
+                file,
+                current.bookmarks,
+                current.text,
+                current.attachments,
+                nextBookmarks
+            )
+            return storedBookmarks to result
+        }
+    }
+
+    private fun writeConversationNotesLocked(
+        cleanProject: String,
+        cleanId: String,
+        file: File,
+        previousBookmarks: List<JsonObject>,
+        text: String,
+        attachments: List<JsonObject>,
+        bookmarks: List<JsonObject>
+    ): Pair<List<JsonObject>, Map<String, String>> {
+        val previousBookmarkImages = HistoryImageStore.bookmarkImageNames(cleanId, previousBookmarks).toSet()
+        val trimmedText = text.trim()
+        val (storedBookmarks, storedTargets) = if (trimmedText.isEmpty() && attachments.isEmpty() && bookmarks.isEmpty()) {
+            if (deleteHistoryFileIfExists(file)) {
+                deleteHistoryFileIfExists(HistoryStorage.conversationSearchTextFile(cleanProject, cleanId))
+            }
+            emptyList<JsonObject>() to emptyMap()
+        } else {
+            HistoryImageStore.storeBookmarkImages(cleanProject, cleanId, bookmarks).also { (stored, _) ->
+                file.atomicWriteText(HistoryStorage.json.encodeToString(ConversationNotesData(trimmedText, attachments, stored)))
+            }
+        }
+        val currentBookmarkImages = HistoryImageStore.bookmarkImageNames(cleanId, storedBookmarks).toSet()
+        if (previousBookmarkImages.any { it !in currentBookmarkImages }) {
+            val dataImages = HistoryImageStore.referencedImageNames(HistoryStorage.conversationDataFile(cleanProject, cleanId))
+            HistoryImageStore.deleteUnusedImages(cleanProject, cleanId, dataImages + currentBookmarkImages)
+        }
+        return storedBookmarks to storedTargets
     }
 
     fun deleteConversationNotes(projectPath: String, conversationId: String): Boolean {

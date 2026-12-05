@@ -1,0 +1,502 @@
+package agentdock.mcp
+
+import agentdock.acp.AcpNodeRuntimeResolver
+import agentdock.history.HistoryBridge
+import agentdock.history.HistoryImageStore
+import agentdock.history.HistoryReplayStore
+import agentdock.settings.GlobalSettings
+import agentdock.settings.GlobalSettingsStore
+import com.agentclientprotocol.model.EnvVariable
+import com.agentclientprotocol.model.HttpHeader
+import com.agentclientprotocol.model.McpServer
+import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.components.Service
+import com.intellij.openapi.project.Project
+import com.intellij.util.ConcurrencyUtil
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import java.io.File
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.security.SecureRandom
+import java.util.Base64
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
+/**
+ * Built-in local MCP server exposing the active conversation's bookmarks to ACP agents.
+ *
+ * Runs lazily on `127.0.0.1` only while enabled in settings. Agents advertising HTTP MCP connect
+ * directly; others use a tiny inline Node.js stdio bridge that forwards JSON-RPC to the same endpoint.
+ */
+@Service(Service.Level.APP)
+internal class BookmarksMcpServer : Disposable {
+
+    private data class SessionBinding(
+        val project: Project,
+        val projectPath: String,
+        val conversationId: String
+    )
+
+    private data class ToolResult(
+        val text: String,
+        val isError: Boolean = false
+    )
+
+    private var server: HttpServer? = null
+    private val sessionsByToken = ConcurrentHashMap<String, SessionBinding>()
+    private val tokenBySessionKey = ConcurrentHashMap<Pair<Project, String>, String>()
+
+    fun registerSession(project: Project, conversationId: String, supportsHttp: Boolean): McpServer? {
+        if (project.isDisposed || !isEnabled(GlobalSettingsStore.load())) return null
+        val projectPath = project.basePath ?: System.getProperty("user.dir")
+        val port = ensureStarted() ?: return null
+
+        val token = generateToken()
+        val key = project to conversationId
+        tokenBySessionKey.put(key, token)?.let(sessionsByToken::remove)
+        sessionsByToken[token] = SessionBinding(project, projectPath, conversationId)
+
+        val url = "http://127.0.0.1:$port$MCP_PATH"
+        if (supportsHttp) {
+            return McpServer.Http(
+                name = SERVER_NAME,
+                url = url,
+                headers = listOf(HttpHeader("Authorization", "Bearer $token"))
+            )
+        }
+
+        return McpServer.Stdio(
+            name = SERVER_NAME,
+            command = AcpNodeRuntimeResolver.resolveNodeCommand(),
+            args = listOf("-e", STDIO_BRIDGE_SCRIPT),
+            env = listOf(
+                EnvVariable("AGENTDOCK_MCP_URL", url),
+                EnvVariable("AGENTDOCK_MCP_TOKEN", token)
+            )
+        )
+    }
+
+    fun unregisterSession(project: Project, conversationId: String) {
+        tokenBySessionKey.remove(project to conversationId)?.let(sessionsByToken::remove)
+    }
+
+    @Synchronized
+    private fun ensureStarted(): Int? {
+        server?.let { return it.address.port }
+        val pool = Executors.newCachedThreadPool(
+            ConcurrencyUtil.newNamedThreadFactory("AgentDock Bookmarks MCP", true, Thread.NORM_PRIORITY)
+        )
+        val created = runCatching {
+            HttpServer.create(InetSocketAddress(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)), 0), 0).apply {
+                createContext(MCP_PATH, ::handle)
+                executor = pool
+                start()
+            }
+        }.getOrElse {
+            pool.shutdownNow()
+            return null
+        }
+        server = created
+        return created.address.port
+    }
+
+    @Synchronized
+    fun stop() {
+        sessionsByToken.clear()
+        tokenBySessionKey.clear()
+        val current = server
+        server = null
+        current?.stop(0)
+        (current?.executor as? ExecutorService)?.shutdownNow()
+    }
+
+    override fun dispose() {
+        stop()
+    }
+
+    private fun handle(exchange: HttpExchange) {
+        try {
+            if (exchange.requestURI.path != MCP_PATH) {
+                sendEmpty(exchange, 404)
+                return
+            }
+            val token = exchange.requestHeaders.getFirst("Authorization")
+                ?.takeIf { it.startsWith("Bearer ", ignoreCase = true) }
+                ?.substring(7)
+                ?.trim()
+            val binding = token?.let(sessionsByToken::get)
+            if (binding == null || binding.project.isDisposed) {
+                sendJson(exchange, 401, jsonRpcError(JsonNull, -32001, "Unauthorized or expired session"))
+                return
+            }
+
+            if (exchange.requestMethod.equals("POST", ignoreCase = true)) {
+                handlePost(exchange, binding)
+            } else {
+                exchange.responseHeaders.set("Allow", "POST")
+                sendEmpty(exchange, 405)
+            }
+        } catch (_: Exception) {
+            runCatching { sendJson(exchange, 500, jsonRpcError(JsonNull, -32603, "Internal server error")) }
+        } finally {
+            exchange.close()
+        }
+    }
+
+    private fun handlePost(exchange: HttpExchange, binding: SessionBinding) {
+        val body = readLimitedBody(exchange) ?: run {
+            sendJson(exchange, 413, jsonRpcError(JsonNull, -32600, "Request body too large"))
+            return
+        }
+        val request = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull() ?: run {
+            sendJson(exchange, 200, jsonRpcError(JsonNull, -32700, "Parse error"))
+            return
+        }
+
+        val id = request["id"]
+        val method = request["method"].stringOrNull()
+        if (id == null || id is JsonNull) {
+            sendEmpty(exchange, 202)
+            return
+        }
+        if (method.isNullOrBlank()) {
+            sendJson(exchange, 200, jsonRpcError(id, -32600, "Invalid Request"))
+            return
+        }
+
+        val params = request["params"] as? JsonObject
+        val response = when (method) {
+            "initialize" -> jsonRpcResult(id, buildInitializeResult(params))
+            "ping" -> jsonRpcResult(id, buildJsonObject {})
+            "tools/list" -> jsonRpcResult(id, buildJsonObject { put("tools", TOOL_DEFINITIONS) })
+            "tools/call" -> jsonRpcResult(id, handleToolCall(binding, params))
+            else -> jsonRpcError(id, -32601, "Method not found: $method")
+        }
+        sendJson(exchange, 200, response)
+    }
+
+    private fun buildInitializeResult(params: JsonObject?): JsonObject {
+        val requestedVersion = params?.get("protocolVersion").stringOrNull()?.takeIf(String::isNotBlank)
+        return buildJsonObject {
+            put("protocolVersion", requestedVersion ?: McpProtocol.VERSION)
+            putJsonObject("capabilities") {
+                putJsonObject("tools") {}
+            }
+            putJsonObject("serverInfo") {
+                put("name", SERVER_NAME)
+                put("version", "1.0.0")
+            }
+            put(
+                "instructions",
+                "Manages bookmarks in the active chat. Read bookmarks when the user references them; only add, update, or remove bookmarks when the user asks."
+            )
+        }
+    }
+
+    private fun handleToolCall(binding: SessionBinding, params: JsonObject?): JsonObject {
+        val name = params?.get("name").stringOrNull().orEmpty()
+        val args = params?.get("arguments") as? JsonObject ?: buildJsonObject {}
+        val result = when (name) {
+            "list_bookmarks" -> listBookmarks(binding)
+            "add_bookmark" -> addBookmark(binding, args)
+            "add_image_bookmark" -> addImageBookmark(binding, args)
+            "update_bookmark" -> updateBookmark(binding, args)
+            "remove_bookmark" -> removeBookmark(binding, args)
+            else -> ToolResult("Unknown tool: $name", isError = true)
+        }
+        return buildJsonObject {
+            putJsonArray("content") {
+                add(buildJsonObject {
+                    put("type", "text")
+                    put("text", result.text)
+                })
+            }
+            put("isError", result.isError)
+        }
+    }
+
+    private fun mutateBookmarks(
+        binding: SessionBinding,
+        errorMessage: String,
+        transform: (List<JsonObject>) -> Pair<List<JsonObject>?, ToolResult>
+    ): ToolResult {
+        val outcome = HistoryReplayStore.updateConversationBookmarks(binding.projectPath, binding.conversationId, transform)
+            ?: return ToolResult(errorMessage, isError = true)
+        outcome.first?.let { HistoryBridge.pushConversationBookmarks(binding.project, binding.conversationId, it) }
+        return outcome.second
+    }
+
+    private fun listBookmarks(binding: SessionBinding): ToolResult {
+        val bookmarks = HistoryReplayStore.loadConversationNotes(binding.projectPath, binding.conversationId).bookmarks
+        return ToolResult(JsonArray(bookmarks.map(::formatBookmarkForAgent)).toString())
+    }
+
+    private fun addBookmark(binding: SessionBinding, args: JsonObject): ToolResult {
+        val target = args["target"].stringOrNull()?.trim().orEmpty()
+        if (target.isEmpty()) return ToolResult("'target' is required and cannot be blank.", isError = true)
+        val title = args["title"].stringOrNull()?.trim().orEmpty()
+        val openIn = parseOpenIn(args["openIn"]) ?: return ToolResult("'openIn' must be 'ide' or 'browser'.", isError = true)
+        val created = buildBookmarkJson(UUID.randomUUID().toString(), classifyTarget(target), title, target, openIn)
+        return mutateBookmarks(binding, "Could not save bookmark for this conversation.") { existing ->
+            (existing + created) to ToolResult(created.toString())
+        }
+    }
+
+    private fun addImageBookmark(binding: SessionBinding, args: JsonObject): ToolResult {
+        val rawPath = args["path"].stringOrNull()?.trim().orEmpty()
+        if (rawPath.isEmpty()) return ToolResult("'path' is required and cannot be blank.", isError = true)
+        val title = args["title"].stringOrNull()?.trim().orEmpty()
+
+        val requested = File(rawPath)
+        val file = if (requested.isAbsolute) requested else File(binding.projectPath, rawPath)
+        if (!file.isFile) return ToolResult("Image file not found: $rawPath", isError = true)
+        val size = file.length()
+        if (size <= 0L) return ToolResult("Image file is empty.", isError = true)
+        if (size > MAX_IMAGE_BYTES) return ToolResult("Image file exceeds 10 MB limit.", isError = true)
+
+        val bytes = runCatching { file.inputStream().use { it.readNBytes(MAX_IMAGE_BYTES + 1) } }.getOrNull()
+            ?: return ToolResult("Could not read image file.", isError = true)
+        if (bytes.isEmpty()) return ToolResult("Image file is empty.", isError = true)
+        if (bytes.size > MAX_IMAGE_BYTES) return ToolResult("Image file exceeds 10 MB limit.", isError = true)
+
+        val extension = HistoryImageStore.detectImageExtension(bytes)
+            ?: return ToolResult("Unsupported image format. Supported formats: PNG, JPEG, GIF, WebP.", isError = true)
+
+        return mutateBookmarks(binding, "Could not save image bookmark for this conversation.") { existing ->
+            val ref = HistoryImageStore.storeBookmarkImageBytes(binding.projectPath, binding.conversationId, bytes, extension)
+                ?: return@mutateBookmarks null to ToolResult("Could not store image for this conversation.", isError = true)
+            val created = buildBookmarkJson(UUID.randomUUID().toString(), "image", title, ref, null)
+            (existing + created) to ToolResult(formatBookmarkForAgent(created).toString())
+        }
+    }
+
+    private fun updateBookmark(binding: SessionBinding, args: JsonObject): ToolResult {
+        val id = args["id"].stringOrNull()?.trim().orEmpty()
+        if (id.isEmpty()) return ToolResult("'id' is required.", isError = true)
+
+        val newTarget = args["target"]?.let {
+            it.stringOrNull()?.trim()?.takeIf(String::isNotEmpty)
+                ?: return ToolResult("'target' cannot be blank.", isError = true)
+        }
+        val newTitle = args["title"]?.let { it.stringOrNull()?.trim().orEmpty() }
+        val newOpenIn = args["openIn"]?.let {
+            parseOpenIn(it) ?: return ToolResult("'openIn' must be 'ide' or 'browser'.", isError = true)
+        }
+
+        return mutateBookmarks(binding, "Could not update bookmark for this conversation.") { existing ->
+            val index = existing.indexOfFirst { it["id"].stringOrNull() == id }
+            if (index < 0) return@mutateBookmarks null to ToolResult("Bookmark not found: $id", isError = true)
+            val current = existing[index]
+            if (current["kind"].stringOrNull() == "image") {
+                return@mutateBookmarks null to ToolResult(
+                    "Image bookmarks cannot be edited; use remove_bookmark to delete them.",
+                    isError = true
+                )
+            }
+            val target = newTarget ?: current["target"].stringOrNull().orEmpty()
+            val title = newTitle ?: current["title"].stringOrNull().orEmpty()
+            val openIn = newOpenIn ?: current["openIn"].stringOrNull()
+            val updatedItem = buildBookmarkJson(id, classifyTarget(target), title, target, openIn)
+            val next = existing.toMutableList().apply { set(index, updatedItem) }
+            next to ToolResult(updatedItem.toString())
+        }
+    }
+
+    private fun removeBookmark(binding: SessionBinding, args: JsonObject): ToolResult {
+        val id = args["id"].stringOrNull()?.trim().orEmpty()
+        if (id.isEmpty()) return ToolResult("'id' is required.", isError = true)
+
+        return mutateBookmarks(binding, "Could not remove bookmark for this conversation.") { existing ->
+            val next = existing.filterNot { it["id"].stringOrNull() == id }
+            if (next.size == existing.size) {
+                null to ToolResult("Bookmark not found: $id", isError = true)
+            } else {
+                next to ToolResult(buildJsonObject {
+                    put("removed", true)
+                    put("id", id)
+                }.toString())
+            }
+        }
+    }
+
+    private fun parseOpenIn(element: JsonElement?): String? {
+        if (element == null || element is JsonNull) return ""
+        val value = element.stringOrNull()?.trim()?.lowercase() ?: return null
+        return when (value) {
+            "", "ide", "browser" -> value
+            else -> null
+        }
+    }
+
+    private fun classifyTarget(target: String): String = when {
+        WEB_URL_REGEX.containsMatchIn(target) -> "url"
+        PROMPT_TARGET_REGEX.matches(target) -> "prompt"
+        else -> "file"
+    }
+
+    private fun buildBookmarkJson(id: String, kind: String, title: String, target: String, openIn: String?): JsonObject =
+        buildJsonObject {
+            put("id", id)
+            put("kind", kind)
+            put("title", title)
+            put("target", target)
+            if (kind == "file" && openIn == "browser") put("openIn", "browser")
+        }
+
+    private fun formatBookmarkForAgent(bookmark: JsonObject): JsonObject {
+        if (bookmark["kind"].stringOrNull() != "image") return bookmark
+        return buildJsonObject {
+            bookmark["id"]?.let { put("id", it) }
+            put("kind", "image")
+            put("title", bookmark["title"].stringOrNull().orEmpty())
+        }
+    }
+
+    private fun JsonElement?.stringOrNull(): String? = (this as? JsonPrimitive)?.contentOrNull
+
+    private fun jsonRpcResult(id: JsonElement, result: JsonObject): JsonObject = buildJsonObject {
+        put("jsonrpc", "2.0")
+        put("id", id)
+        put("result", result)
+    }
+
+    private fun jsonRpcError(id: JsonElement, code: Int, message: String): JsonObject = buildJsonObject {
+        put("jsonrpc", "2.0")
+        put("id", id)
+        putJsonObject("error") {
+            put("code", code)
+            put("message", message)
+        }
+    }
+
+    private fun readLimitedBody(exchange: HttpExchange): String? {
+        val bytes = exchange.requestBody.use { it.readNBytes(MAX_BODY_BYTES + 1) }
+        return if (bytes.size > MAX_BODY_BYTES) null else bytes.toString(Charsets.UTF_8)
+    }
+
+    private fun sendJson(exchange: HttpExchange, status: Int, payload: JsonObject) {
+        val bytes = payload.toString().toByteArray(Charsets.UTF_8)
+        exchange.responseHeaders.set("Content-Type", "application/json; charset=utf-8")
+        exchange.sendResponseHeaders(status, bytes.size.toLong())
+        exchange.responseBody.use { it.write(bytes) }
+    }
+
+    private fun sendEmpty(exchange: HttpExchange, status: Int) {
+        exchange.sendResponseHeaders(status, -1)
+    }
+
+    private fun generateToken(): String =
+        Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(24).also(random::nextBytes))
+
+    companion object {
+        private const val SERVER_NAME = "agentdock-bookmarks"
+        private const val MCP_PATH = "/mcp"
+        private const val MAX_BODY_BYTES = 256 * 1024
+        private const val MAX_IMAGE_BYTES = 10 * 1024 * 1024
+        private val WEB_URL_REGEX = Regex("^https?://", RegexOption.IGNORE_CASE)
+        private val PROMPT_TARGET_REGEX = Regex("^#[1-9]\\d*$")
+        private val random = SecureRandom()
+
+        // Single-line, double-quote-free Node.js stdio-to-HTTP bridge using built-in `http` (bypasses proxy env vars).
+        private val STDIO_BRIDGE_SCRIPT =
+            "const h=require('http'),u=new URL(process.env.AGENTDOCK_MCP_URL),t=process.env.AGENTDOCK_MCP_TOKEN;" +
+                "let b='',q=Promise.resolve();" +
+                "const post=s=>new Promise((ok,fail)=>{const req=h.request({hostname:u.hostname,port:u.port,path:u.pathname,method:'POST'," +
+                "headers:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(s),Authorization:'Bearer '+t}}," +
+                "res=>{let d='';res.setEncoding('utf8');res.on('data',c=>d+=c);res.on('end',()=>ok({st:res.statusCode,d}))});" +
+                "req.on('error',fail);req.end(s)});" +
+                "process.stdin.setEncoding('utf8');" +
+                "process.stdin.on('data',c=>{b+=c;const ls=b.split(/\\r?\\n/);b=ls.pop()||'';" +
+                "for(const l of ls){const s=l.trim();if(!s)continue;" +
+                "q=q.then(async()=>{const {st,d}=await post(s);if(st!==202&&d)process.stdout.write(d.replace(/\\r?\\n/g,' ')+'\\n')})" +
+                ".catch(e=>{try{const m=JSON.parse(s);if(m.id!==undefined)process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(e)}})+'\\n')}catch{}})}});" +
+                "process.stdin.on('end',()=>q.finally(()=>process.exit(0)))"
+
+        private val TOOL_DEFINITIONS: JsonElement = Json.parseToJsonElement(
+            """
+            [
+              {
+                "name": "list_bookmarks",
+                "description": "List all bookmarks saved in the current conversation (URLs, files, prompt references like #3, and image bookmark metadata).",
+                "inputSchema": { "type": "object", "properties": {} }
+              },
+              {
+                "name": "add_bookmark",
+                "description": "Add a bookmark to the current conversation when requested by the user. Supports web URLs (http/https), project or local file paths (optionally with :line), and prompt references (#<1-based prompt number>).",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "target": { "type": "string", "description": "Web URL (https://...), file path (optionally ending in :line), or prompt reference (#3)." },
+                    "title": { "type": "string", "description": "Optional custom label. Leave empty to use the default formatted label." },
+                    "openIn": { "type": "string", "enum": ["ide", "browser"], "description": "For file bookmarks only: open in the IDE (default) or in a web browser." }
+                  },
+                  "required": ["target"]
+                }
+              },
+              {
+                "name": "add_image_bookmark",
+                "description": "Add an image bookmark (PNG, JPEG, GIF, or WebP) to the current conversation from a local file path when requested by the user.",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "path": { "type": "string", "description": "Absolute or project-relative path to a local image file." },
+                    "title": { "type": "string", "description": "Optional custom label." }
+                  },
+                  "required": ["path"]
+                }
+              },
+              {
+                "name": "update_bookmark",
+                "description": "Update an existing non-image bookmark's target, title, or openIn mode by its id (from list_bookmarks).",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string", "description": "Bookmark id returned by list_bookmarks or add_bookmark." },
+                    "target": { "type": "string", "description": "New URL, file path, or prompt reference (#N)." },
+                    "title": { "type": "string", "description": "New custom label, or empty string to use the default label." },
+                    "openIn": { "type": "string", "enum": ["ide", "browser"], "description": "For file bookmarks only: 'ide' or 'browser'." }
+                  },
+                  "required": ["id"]
+                }
+              },
+              {
+                "name": "remove_bookmark",
+                "description": "Remove a bookmark from the current conversation by its id (from list_bookmarks).",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string", "description": "Bookmark id to remove." }
+                  },
+                  "required": ["id"]
+                }
+              }
+            ]
+            """.trimIndent()
+        )
+
+        fun isEnabled(settings: GlobalSettings): Boolean =
+            settings.notesPanelEnabled && settings.bookmarksMcpEnabled
+
+        fun getInstance(): BookmarksMcpServer =
+            ApplicationManager.getApplication().getService(BookmarksMcpServer::class.java)
+
+        fun getInstanceOrNull(): BookmarksMcpServer? =
+            ApplicationManager.getApplication()?.takeIf { !it.isDisposed }?.getService(BookmarksMcpServer::class.java)
+    }
+}

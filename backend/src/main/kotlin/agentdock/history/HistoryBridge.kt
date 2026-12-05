@@ -77,8 +77,9 @@ class HistoryBridge(
         val conversationId: String,
         val text: String = "",
         val attachments: List<JsonObject> = emptyList(),
-        val bookmarks: List<JsonObject> = emptyList(),
-        val storedBookmarkTargets: Map<String, String>? = null
+        val bookmarks: List<JsonObject>? = null,
+        val storedBookmarkTargets: Map<String, String>? = null,
+        val updatedBookmarks: List<JsonObject>? = null
     )
 
     fun install() {
@@ -257,7 +258,8 @@ class HistoryBridge(
                     val request = permissiveJson.decodeFromString<ConversationNotesPayload>(payload)
                     val projectPath = request.projectPath?.trim()?.takeIf { it.isNotEmpty() } ?: defaultProjectPath
                     val notes = HistoryReplayStore.loadConversationNotes(projectPath, request.conversationId)
-                    val result = permissiveJson.encodeToString(
+                    pushConversationNotes(
+                        host,
                         ConversationNotesPayload(
                             conversationId = request.conversationId,
                             text = notes.text,
@@ -265,7 +267,6 @@ class HistoryBridge(
                             bookmarks = notes.bookmarks
                         )
                     )
-                    host.eval(jsCallback("__onConversationNotes", "JSON.parse(${result.jsStringLiteral()})"))
                 } catch (e: Exception) {
                     sendJsError("Error loading conversation notes: ${e.message}")
                 }
@@ -286,13 +287,13 @@ class HistoryBridge(
                         request.bookmarks
                     )
                     if (storedTargets.isNotEmpty()) {
-                        val result = permissiveJson.encodeToString(
+                        pushConversationNotes(
+                            host,
                             ConversationNotesPayload(
                                 conversationId = request.conversationId,
                                 storedBookmarkTargets = storedTargets
                             )
                         )
-                        host.eval(jsCallback("__onConversationNotes", "JSON.parse(${result.jsStringLiteral()})"))
                     }
                 } catch (e: Exception) {
                     sendJsError("Error saving conversation notes: ${e.message}")
@@ -313,5 +314,23 @@ class HistoryBridge(
 
     private fun sendJsError(msg: String) {
         host.eval("console.error('[HistoryBridge] ' + ${msg.jsStringLiteral()});")
+    }
+
+    companion object {
+        private fun pushConversationNotes(host: BridgeHost, payload: ConversationNotesPayload) {
+            val result = permissiveJson.encodeToString(payload)
+            host.eval(jsCallback("__onConversationNotes", "JSON.parse(${result.jsStringLiteral()})"))
+        }
+
+        fun pushConversationBookmarks(project: Project, conversationId: String, bookmarks: List<JsonObject>) {
+            if (project.isDisposed) return
+            pushConversationNotes(
+                BridgeHost.getInstance(project),
+                ConversationNotesPayload(
+                    conversationId = conversationId,
+                    updatedBookmarks = bookmarks
+                )
+            )
+        }
     }
 }

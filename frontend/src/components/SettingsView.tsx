@@ -105,6 +105,7 @@ function normalizeGlobalSettings(payload: Partial<GlobalSettingsPayload> | undef
       gitCommitGeneration: normalizeGitCommitGenerationSettings(payload?.settings?.gitCommitGeneration),
       systemInstructionsEnabled: payload?.settings?.systemInstructionsEnabled ?? false,
       notesPanelEnabled: payload?.settings?.notesPanelEnabled ?? true,
+      bookmarksMcpEnabled: payload?.settings?.bookmarksMcpEnabled ?? false,
       quotaWidgetEnabled: payload?.settings?.quotaWidgetEnabled ?? false,
       openInEditor: payload?.settings?.openInEditor ?? true,
       browserAccessEnabled: payload?.settings?.browserAccessEnabled ?? true,
@@ -445,11 +446,23 @@ export function SettingsView({ section }: { section: SettingsSectionType }) {
               </SettingsCheckbox>
 
               <SettingsCheckbox
-                title='Enable notes panel'
+                title='Enable Bookmarks and Notes Panel'
                 checked={globalSettings.settings.notesPanelEnabled}
                 onToggle={() => updateGlobalSettings({ notesPanelEnabled: !globalSettings.settings.notesPanelEnabled })}
-                ariaLabel='Enable notes panel'
+                ariaLabel='Enable Bookmarks and Notes Panel'
               />
+
+              {globalSettings.settings.notesPanelEnabled && (
+                <SettingsCheckbox
+                  title='Enable Bookmarks MCP Server'
+                  description='Allow agents to manage bookmarks and images in the panel'
+                  checked={globalSettings.settings.bookmarksMcpEnabled}
+                  onToggle={() =>
+                    updateGlobalSettings({ bookmarksMcpEnabled: !globalSettings.settings.bookmarksMcpEnabled })
+                  }
+                  ariaLabel='Enable Bookmarks MCP Server'
+                />
+              )}
 
               <SettingsCheckbox
                 title='Audio Notifications'

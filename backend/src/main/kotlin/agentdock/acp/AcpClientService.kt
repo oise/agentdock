@@ -1,5 +1,6 @@
 package agentdock.acp
 
+import agentdock.mcp.BookmarksMcpServer
 import com.agentclientprotocol.client.Client
 import com.agentclientprotocol.client.ClientSession
 import com.agentclientprotocol.common.ClientSessionOperations
@@ -224,6 +225,7 @@ class AcpClientService private constructor(val project: Project) {
         @Volatile var sessionListAvailable: Boolean = false
         @Volatile var sessionDeleteAvailable: Boolean = false
         @Volatile var sessionCloseAvailable: Boolean = false
+        @Volatile var mcpHttpAvailable: Boolean = false
         @Volatile var protocolScope: CoroutineScope? = null
         @Volatile var isInitialized: Boolean = false
         @Volatile var sessionUpdateWrapped: Boolean = false
@@ -282,6 +284,7 @@ class AcpClientService private constructor(val project: Project) {
             sessionListAvailable = false
             sessionDeleteAvailable = false
             sessionCloseAvailable = false
+            mcpHttpAvailable = false
             protocolScope?.coroutineContext?.cancel()
             protocolScope = null
             isInitialized = false
@@ -437,6 +440,7 @@ class AcpClientService private constructor(val project: Project) {
         @Volatile var session: ClientSession? = null
 
         fun stop() {
+            BookmarksMcpServer.getInstanceOrNull()?.unregisterSession(project, chatId)
             statusRef.set(Status.NotStarted)
             sessionIdRef.get()?.let { systemInstructionsInjectedSessionIds.remove(it) }
             sessionIdRef.set(null)

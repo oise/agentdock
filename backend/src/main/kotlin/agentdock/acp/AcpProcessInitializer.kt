@@ -249,6 +249,7 @@ private suspend fun AcpClientService.initializeFreshProcessAttempt(
         sharedProcess.sessionListAvailable = result.capabilities.sessionCapabilities.list != null
         sharedProcess.sessionDeleteAvailable = result.capabilities.sessionCapabilities.delete != null
         sharedProcess.sessionCloseAvailable = result.capabilities.sessionCapabilities.close != null
+        sharedProcess.mcpHttpAvailable = result.capabilities.mcpCapabilities.http
     } catch (error: Exception) {
         sharedProcess.stop()
         throw error

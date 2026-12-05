@@ -83,6 +83,44 @@ internal object HistoryImageStore {
         return updated to storedTargets
     }
 
+    /** Stores raw image [bytes] in [conversationId]'s images dir and returns its `<conversationId>/<name>` ref. */
+    fun storeBookmarkImageBytes(
+        projectPath: String?,
+        conversationId: String,
+        bytes: ByteArray,
+        extension: String
+    ): String? {
+        if (extension !in imageExtensions.values) return null
+        val cleanProject = canonicalHistoryProjectPath(projectPath)
+        val cleanId = runCatching { HistoryStorage.requireSafeConversationId(conversationId) }.getOrNull()
+        if (cleanProject.isBlank() || cleanId == null) return null
+        return runCatching {
+            val name = storeBytes(HistoryStorage.conversationImagesDir(cleanProject, cleanId), extension, bytes)
+            "$cleanId/$name"
+        }.getOrNull()
+    }
+
+    /** Detects a supported image format extension from [bytes] magic bytes, or `null` if unsupported. */
+    fun detectImageExtension(bytes: ByteArray): String? = when {
+        bytes.size >= 8 &&
+            bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() &&
+            bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte() &&
+            bytes[4] == 0x0D.toByte() && bytes[5] == 0x0A.toByte() &&
+            bytes[6] == 0x1A.toByte() && bytes[7] == 0x0A.toByte() -> "png"
+        bytes.size >= 3 &&
+            bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte() -> "jpg"
+        bytes.size >= 6 &&
+            bytes[0] == 'G'.code.toByte() && bytes[1] == 'I'.code.toByte() && bytes[2] == 'F'.code.toByte() &&
+            bytes[3] == '8'.code.toByte() && (bytes[4] == '7'.code.toByte() || bytes[4] == '9'.code.toByte()) &&
+            bytes[5] == 'a'.code.toByte() -> "gif"
+        bytes.size >= 12 &&
+            bytes[0] == 'R'.code.toByte() && bytes[1] == 'I'.code.toByte() &&
+            bytes[2] == 'F'.code.toByte() && bytes[3] == 'F'.code.toByte() &&
+            bytes[8] == 'W'.code.toByte() && bytes[9] == 'E'.code.toByte() &&
+            bytes[10] == 'B'.code.toByte() && bytes[11] == 'P'.code.toByte() -> "webp"
+        else -> null
+    }
+
     /** File names of stored images referenced anywhere in [dataFile]. */
     fun referencedImageNames(dataFile: File): Set<String> =
         if (dataFile.isFile) fileNamePattern.findAll(dataFile.readText()).mapTo(hashSetOf()) { it.value } else emptySet()
@@ -147,8 +185,11 @@ internal object HistoryImageStore {
         // The data may also be a data URL.
         val bytes = runCatching { Base64.getDecoder().decode(inline.substringAfter("base64,")) }.getOrNull()
             ?: return null
-        return "${sha256(bytes)}.$extension".also { name -> writeIfMissing(File(dir, name)) { bytes } }
+        return storeBytes(dir, extension, bytes)
     }
+
+    private fun storeBytes(dir: File, extension: String, bytes: ByteArray): String =
+        "${sha256(bytes)}.$extension".also { name -> writeIfMissing(File(dir, name)) { bytes } }
 
     private fun writeIfMissing(file: File, bytes: () -> ByteArray?) {
         if (file.isFile) return

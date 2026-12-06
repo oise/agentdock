@@ -86,8 +86,8 @@ internal class BookmarksMcpServer : Disposable {
             command = AcpNodeRuntimeResolver.resolveNodeCommand(),
             args = listOf("-e", STDIO_BRIDGE_SCRIPT),
             env = listOf(
-                EnvVariable("AGENTDOCK_MCP_URL", url),
-                EnvVariable("AGENTDOCK_MCP_TOKEN", token)
+                EnvVariable("MCP_BRIDGE_URL", url),
+                EnvVariable("MCP_BRIDGE_TOKEN", token)
             )
         )
     }
@@ -405,7 +405,7 @@ internal class BookmarksMcpServer : Disposable {
         Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(24).also(random::nextBytes))
 
     companion object {
-        private const val SERVER_NAME = "agentdock-bookmarks"
+        private const val SERVER_NAME = "agent-dock"
         private const val MCP_PATH = "/mcp"
         private const val MAX_BODY_BYTES = 256 * 1024
         private const val MAX_IMAGE_BYTES = 10 * 1024 * 1024
@@ -415,7 +415,7 @@ internal class BookmarksMcpServer : Disposable {
 
         // Single-line, double-quote-free Node.js stdio-to-HTTP bridge using built-in `http` (bypasses proxy env vars).
         private val STDIO_BRIDGE_SCRIPT =
-            "const h=require('http'),u=new URL(process.env.AGENTDOCK_MCP_URL),t=process.env.AGENTDOCK_MCP_TOKEN;" +
+            "const h=require('http'),u=new URL(process.env.MCP_BRIDGE_URL),t=process.env.MCP_BRIDGE_TOKEN;" +
                 "let b='',q=Promise.resolve();" +
                 "const post=s=>new Promise((ok,fail)=>{const req=h.request({hostname:u.hostname,port:u.port,path:u.pathname,method:'POST'," +
                 "headers:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(s),Authorization:'Bearer '+t}}," +
@@ -491,7 +491,7 @@ internal class BookmarksMcpServer : Disposable {
         )
 
         fun isEnabled(settings: GlobalSettings): Boolean =
-            settings.notesPanelEnabled && settings.bookmarksMcpEnabled
+            settings.notesPanelEnabled && settings.builtInMcp.enabled
 
         fun getInstance(): BookmarksMcpServer =
             ApplicationManager.getApplication().getService(BookmarksMcpServer::class.java)

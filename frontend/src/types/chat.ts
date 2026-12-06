@@ -615,6 +615,10 @@ export interface ShortcutSettings {
   tabNumbers: boolean;
 }
 
+export interface BuiltInMcpSettings {
+  enabled: boolean;
+}
+
 export interface GlobalSettings {
   audioNotificationsEnabled: boolean;
   uiZoomPercent: number;
@@ -626,7 +630,7 @@ export interface GlobalSettings {
   gitCommitGeneration: GitCommitGenerationSettings;
   systemInstructionsEnabled: boolean;
   notesPanelEnabled: boolean;
-  bookmarksMcpEnabled: boolean;
+  builtInMcp: BuiltInMcpSettings;
   quotaWidgetEnabled: boolean;
   openInEditor: boolean;
   browserAccessEnabled: boolean;

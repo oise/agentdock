@@ -105,7 +105,9 @@ function normalizeGlobalSettings(payload: Partial<GlobalSettingsPayload> | undef
       gitCommitGeneration: normalizeGitCommitGenerationSettings(payload?.settings?.gitCommitGeneration),
       systemInstructionsEnabled: payload?.settings?.systemInstructionsEnabled ?? false,
       notesPanelEnabled: payload?.settings?.notesPanelEnabled ?? true,
-      bookmarksMcpEnabled: payload?.settings?.bookmarksMcpEnabled ?? false,
+      builtInMcp: {
+        enabled: payload?.settings?.builtInMcp?.enabled ?? false
+      },
       quotaWidgetEnabled: payload?.settings?.quotaWidgetEnabled ?? false,
       openInEditor: payload?.settings?.openInEditor ?? true,
       browserAccessEnabled: payload?.settings?.browserAccessEnabled ?? true,
@@ -456,9 +458,14 @@ export function SettingsView({ section }: { section: SettingsSectionType }) {
                 <SettingsCheckbox
                   title='Enable Bookmarks MCP Server'
                   description='Allow agents to manage bookmarks and images in the panel'
-                  checked={globalSettings.settings.bookmarksMcpEnabled}
+                  checked={globalSettings.settings.builtInMcp.enabled}
                   onToggle={() =>
-                    updateGlobalSettings({ bookmarksMcpEnabled: !globalSettings.settings.bookmarksMcpEnabled })
+                    updateGlobalSettings({
+                      builtInMcp: {
+                        ...globalSettings.settings.builtInMcp,
+                        enabled: !globalSettings.settings.builtInMcp.enabled
+                      }
+                    })
                   }
                   ariaLabel='Enable Bookmarks MCP Server'
                 />

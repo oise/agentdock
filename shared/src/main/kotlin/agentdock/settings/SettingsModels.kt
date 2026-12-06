@@ -120,6 +120,11 @@ data class ShortcutSettings(
 }
 
 @Serializable
+data class BuiltInMcpSettings(
+    val enabled: Boolean = false
+)
+
+@Serializable
 data class GlobalSettings(
     val audioNotificationsEnabled: Boolean = true,
     val uiZoomPercent: Int = 100,
@@ -131,8 +136,8 @@ data class GlobalSettings(
     val gitCommitGeneration: GitCommitGenerationSettings = GitCommitGenerationSettings(),
     val systemInstructionsEnabled: Boolean = false,
     val notesPanelEnabled: Boolean = true,
-    /** Exposes the active conversation's bookmarks to agents via a built-in MCP server. */
-    val bookmarksMcpEnabled: Boolean = false,
+    /** Controls the built-in MCP server exposed to agents. */
+    val builtInMcp: BuiltInMcpSettings = BuiltInMcpSettings(),
     val quotaWidgetEnabled: Boolean = false,
     val openInEditor: Boolean = true,
     /** The web server showing the UI in a web browser, and "Open in browser". */

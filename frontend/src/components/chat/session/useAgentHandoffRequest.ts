@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import type { Message } from '../../../types/chat';
 import { ACPBridge } from '../../../utils/bridge';
 import {
@@ -20,10 +20,13 @@ export function useAgentHandoffRequest({
   messages,
   onAgentChangeRequest,
 }: UseAgentHandoffRequestOptions) {
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+
   return useCallback(async (id: string) => {
     if (!onAgentChangeRequest || id === selectedAgentId) return;
 
-    const prepared = prepareConversationHandoff(messages);
+    const prepared = prepareConversationHandoff(messagesRef.current);
     let handoffText = prepared.handoffText;
 
     if (prepared.exceedsInlineLimit) {
@@ -41,5 +44,5 @@ export function useAgentHandoffRequest({
       agentId: id,
       handoffText,
     });
-  }, [conversationId, messages, onAgentChangeRequest, selectedAgentId]);
+  }, [conversationId, onAgentChangeRequest, selectedAgentId]);
 }

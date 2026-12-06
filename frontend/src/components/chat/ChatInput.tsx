@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import AttachmentBar from './input/AttachmentBar';
 import SlashCommandMenu from './input/SlashCommandMenu';
 import FileMentionMenu from './input/FileMentionMenu';
@@ -8,7 +8,7 @@ import { ChatInputProps } from './input/chatInputState';
 import { useChatInputController } from './input/useChatInputController';
 import { VoiceInputButton } from '../audio/VoiceInputButton';
 
-export default function ChatInput(props: ChatInputProps) {
+function ChatInput(props: ChatInputProps) {
   const [resizeHovered, setResizeHovered] = useState(false);
   const {
     conversationId,
@@ -197,3 +197,5 @@ export default function ChatInput(props: ChatInputProps) {
     </div>
   );
 }
+
+export default memo(ChatInput);

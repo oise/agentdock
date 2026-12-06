@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy } from 'lucide-react';
 import { Marked, marked, type Tokens } from 'marked';
@@ -87,7 +87,7 @@ const codeCopySlotClassName = 'absolute right-2 top-2 z-10 opacity-0 transition-
  * Minimalist Markdown rendering component for chat messages.
  * Adheres to IDE theme using Tailwind arbitrary variants and CSS variables.
  */
-export const MarkdownMessage: React.FC<MarkdownMessageProps> = ({ content, enableCodeCopy = true, searchable = false, streaming = false }) => {
+export const MarkdownMessage: React.FC<MarkdownMessageProps> = memo(({ content, enableCodeCopy = true, searchable = false, streaming = false }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const copiedResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [copySlots, setCopySlots] = useState<HTMLElement[]>([]);
@@ -166,7 +166,7 @@ export const MarkdownMessage: React.FC<MarkdownMessageProps> = ({ content, enabl
       ))}
     </>
   );
-};
+});
 
 function rewriteWindowsMarkdownImageHrefs(markdown: string): string {
   const rewritePart = (part: string) => part.replace(

@@ -663,11 +663,10 @@ function MessageList({
                 hasFollowingMessage={!isLast}
                 agentIconPath={resolvedAgentIconPath}
                 isActivePrompt={Boolean(isSending) && isLast && !message.metaComplete && status === 'prompting'}
-                onFork={message.metaComplete && onForkFromMessage ? () => onForkFromMessage(message.id) : undefined}
+                onForkFromMessage={onForkFromMessage}
+                promptNumber={promptNumber}
                 isPromptBookmarked={promptNumber !== undefined ? bookmarkedPromptNumbers?.has(promptNumber) : false}
-                onTogglePromptBookmark={message.metaComplete && promptNumber !== undefined && onTogglePromptBookmark
-                  ? () => onTogglePromptBookmark(promptNumber)
-                  : undefined}
+                onTogglePromptBookmark={onTogglePromptBookmark}
               />
             );
           }

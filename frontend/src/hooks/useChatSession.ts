@@ -859,7 +859,10 @@ export function useChatSession({
     if (scheduleEnabled) setScheduleDraftRevision((revision) => revision + 1);
   }, [adapterDisplayName, attachments, configValues, enqueuePrompt, handleDrainQueuedPrompt, inputValue, isSending, scheduleEnabled, scheduledAt, selectedAgentId, selectedConfigOptions, status]);
 
-  const handleStop = () => {
+  const liveMessagesRef = useRef(liveMessages);
+  liveMessagesRef.current = liveMessages;
+
+  const handleStop = useCallback(() => {
     clearQueue();
     setQueueError('');
 
@@ -879,7 +882,7 @@ export function useChatSession({
     }
 
     if (status === 'prompting') {
-      const liveUserMessageCount = liveMessages.filter((message) => message.role === 'user').length;
+      const liveUserMessageCount = liveMessagesRef.current.filter((message) => message.role === 'user').length;
       resetSessionAfterInitialCancelRef.current = !historySession && liveUserMessageCount === 1;
       setPermissionQueue([]);
       ACPBridge.cancelPrompt(conversationId).catch((error) => {
@@ -888,7 +891,7 @@ export function useChatSession({
         failActivePromptLocally(`Cancel request was not delivered. ${message}`);
       });
     }
-  };
+  }, [clearQueue, conversationId, failActivePromptLocally, historySession, status]);
 
   useEffect(() => {
     if (approvalMode !== 'auto' || !permissionRequest) return;

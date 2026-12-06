@@ -15,9 +15,10 @@ interface AssistantMessageProps {
   hasFollowingMessage: boolean;
   agentIconPath?: string;
   isActivePrompt?: boolean;
-  onFork?: () => void;
+  onForkFromMessage?: (messageId: string) => void;
+  promptNumber?: number;
   isPromptBookmarked?: boolean;
-  onTogglePromptBookmark?: () => void;
+  onTogglePromptBookmark?: (promptNumber: number) => void;
 }
 
 function formatDuration(seconds?: number): string | null {
@@ -103,7 +104,8 @@ export const AssistantMessage = memo(({
   hasFollowingMessage,
   agentIconPath,
   isActivePrompt = false,
-  onFork,
+  onForkFromMessage,
+  promptNumber,
   isPromptBookmarked = false,
   onTogglePromptBookmark,
 }: AssistantMessageProps) => {
@@ -121,11 +123,13 @@ export const AssistantMessage = memo(({
 
   // The menu opens upwards, so the most used action comes last, next to the button.
   const actions: PopupMenuAction[] = [
-    ...(onFork ? [{ label: 'Fork from here', icon: <GitFork size={12} aria-hidden="true" />, onClick: onFork }] : []),
-    ...(onTogglePromptBookmark ? [{
+    ...(message.metaComplete && onForkFromMessage
+      ? [{ label: 'Fork from here', icon: <GitFork size={12} aria-hidden="true" />, onClick: () => onForkFromMessage(message.id) }]
+      : []),
+    ...(message.metaComplete && promptNumber !== undefined && onTogglePromptBookmark ? [{
       label: isPromptBookmarked ? 'Remove bookmark' : 'Bookmark prompt',
       icon: <Bookmark size={12} aria-hidden="true" />,
-      onClick: onTogglePromptBookmark,
+      onClick: () => onTogglePromptBookmark(promptNumber),
     }] : []),
     ...(copyText && speechState.status !== 'unavailable' ? [{
       label: speechState.status === 'speaking' ? 'Stop reading' : 'Read aloud',

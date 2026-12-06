@@ -316,18 +316,22 @@ export default function ChatSessionView({
     ));
   }, [notes.setBookmarks]);
 
-  const handleForkFromMessage = useCallback((messageId: string) => {
-    if (!onForkRequest || !selectedAgentId || messages.length === 0) return;
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
 
-    const messageIndex = messages.findIndex((message) => message.id === messageId);
+  const handleForkFromMessage = useCallback((messageId: string) => {
+    const currentMessages = messagesRef.current;
+    if (!onForkRequest || !selectedAgentId || currentMessages.length === 0) return;
+
+    const messageIndex = currentMessages.findIndex((message) => message.id === messageId);
     if (messageIndex < 0) return;
 
     let endExclusive = messageIndex + 1;
-    if (messages[messageIndex].role === 'user' && messages[messageIndex + 1]?.role === 'assistant') {
+    if (currentMessages[messageIndex].role === 'user' && currentMessages[messageIndex + 1]?.role === 'assistant') {
       endExclusive += 1;
     }
 
-    const forkMessages = messages.slice(0, endExclusive);
+    const forkMessages = currentMessages.slice(0, endExclusive);
     const initialMessageCount = initialMessages?.length ?? 0;
     const continuesForkedSession = Boolean(inheritedHandoffText) && endExclusive > initialMessageCount;
     const prepared = continuesForkedSession
@@ -358,7 +362,7 @@ export default function ChatSessionView({
         const message = error instanceof Error ? error.message : String(error);
         finish(buildConversationHandoffSaveFailureContext(prepared, message));
       });
-  }, [conversationId, inheritedHandoffText, initialMessages?.length, messages, onForkRequest, selectedAgentId]);
+  }, [conversationId, inheritedHandoffText, initialMessages?.length, onForkRequest, selectedAgentId]);
 
   return (
     <div className="flex flex-col h-full relative overflow-hidden bg-background">

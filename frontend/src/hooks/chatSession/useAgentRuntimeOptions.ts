@@ -87,6 +87,7 @@ const linkedChange = (
 };
 
 const EMPTY_SELECTION: Record<string, string> = {};
+const EMPTY_CONFIG_OPTIONS: ConfigOption[] = [];
 
 export function useAgentRuntimeOptions({
   availableAgents,
@@ -98,7 +99,7 @@ export function useAgentRuntimeOptions({
   const [selectedByAgent, setSelectedByAgent] = useState<Record<string, Record<string, string>>>({});
   const initialValuesByAgent = useRef<Record<string, Record<string, string>>>({});
   const sessionAgentId = effectiveSelectedAgent?.id;
-  const adapterOptions = effectiveSelectedAgent?.configOptions ?? [];
+  const adapterOptions = effectiveSelectedAgent?.configOptions ?? EMPTY_CONFIG_OPTIONS;
   if (!sessionActive && sessionAgentId && adapterOptions.length > 0) {
     initialValuesByAgent.current[sessionAgentId] = Object.fromEntries(adapterOptions.map((option) => [
       option.id,
@@ -110,7 +111,7 @@ export function useAgentRuntimeOptions({
   const initialValues = sessionAgentId
     ? initialValuesByAgent.current[sessionAgentId] ?? EMPTY_SELECTION
     : EMPTY_SELECTION;
-  const options = sessionConfigOptions?.configOptions ?? effectiveSelectedAgent?.configOptions ?? [];
+  const options = sessionConfigOptions?.configOptions ?? effectiveSelectedAgent?.configOptions ?? EMPTY_CONFIG_OPTIONS;
   const selected = effectiveSelectedAgent
     ? selectedByAgent[effectiveSelectedAgent.id] ?? EMPTY_SELECTION
     : EMPTY_SELECTION;
@@ -137,7 +138,7 @@ export function useAgentRuntimeOptions({
     .filter(([, value]) => value !== '')),
     [effectiveOptions, initialValues, selected]
   );
-  const selectedConfigOptions = effectiveOptions
+  const selectedConfigOptions = useMemo(() => effectiveOptions
     .filter((option) => configValues[option.id] !== undefined)
     .map((option) => {
       const value = configValues[option.id];
@@ -147,25 +148,31 @@ export function useAgentRuntimeOptions({
         value,
         displayValue: option.options.find((candidate) => candidate.value === value)?.name ?? value,
       };
-    });
+    }), [configValues, effectiveOptions]);
 
   const modeOption = findOption(effectiveOptions, 'mode');
   const reasoningOption = findReasoningEffortOption(effectiveOptions);
   const selectedModeId = modeOption ? configValues[modeOption.id] ?? '' : '';
   const selectedReasoningEffortId = reasoningOption ? configValues[reasoningOption.id] ?? '' : '';
-  const availableModes = modeOption?.options.map((option) => ({
+  const availableModels = useMemo(() => modelOption?.options.map((option) => ({
+    modelId: option.value,
+    name: option.name,
+    description: option.description,
+  })) ?? [], [modelOption]);
+  const availableModes = useMemo(() => modeOption?.options.map((option) => ({
     id: option.value,
     name: option.name,
     description: option.description,
-  })) ?? [];
-  const availableReasoningEfforts = reasoningOption?.options.map((option) => ({
+  })) ?? [], [modeOption]);
+  const availableReasoningEfforts = useMemo(() => reasoningOption?.options.map((option) => ({
     id: option.value,
     name: option.name,
     description: option.description,
-  })) ?? [];
-  const additionalConfigOptions = effectiveOptions
+  })) ?? [], [reasoningOption]);
+  const additionalConfigOptions = useMemo(() => effectiveOptions
     .filter((option) => option.id !== modelOption?.id)
-    .map((option) => ({ ...option, currentValue: configValues[option.id] ?? option.currentValue ?? '' }));
+    .map((option) => ({ ...option, currentValue: configValues[option.id] ?? option.currentValue ?? '' })),
+    [configValues, effectiveOptions, modelOption?.id]);
 
   const handleSessionConfigOptions = useCallback((payload: SessionConfigOptionsPayload, preserveSelection = false) => {
     if (!sessionAgentId) return;
@@ -190,7 +197,7 @@ export function useAgentRuntimeOptions({
 
   useEffect(() => setSessionConfigOptions(undefined), [selectedAgentId]);
 
-  const updateConfigValue = (
+  const updateConfigValue = useCallback((
     configId: string,
     value: string,
     targetAgentId = selectedAgentId,
@@ -213,17 +220,29 @@ export function useAgentRuntimeOptions({
         ...values,
       },
     }));
-  };
+  }, [
+    configOptionsByModel,
+    effectiveSelectedAgent,
+    options,
+    selectedAgentId,
+    selectedModeId,
+    selectedModelId,
+    selectedReasoningEffortId,
+    sessionAgentId,
+  ]);
 
-  const selectConfigValue = (configId: string, value: string, targetAgentId = selectedAgentId) =>
-    updateConfigValue(configId, value, targetAgentId, true);
+  const selectConfigValue = useCallback(
+    (configId: string, value: string, targetAgentId = selectedAgentId) =>
+      updateConfigValue(configId, value, targetAgentId, true),
+    [selectedAgentId, updateConfigValue]
+  );
 
   const restoreConfigValues = useCallback((values: Record<string, string>) => {
     if (!selectedAgentId) return;
     setSelectedByAgent((current) => ({ ...current, [selectedAgentId]: { ...values } }));
   }, [selectedAgentId]);
 
-  const handleModelChange = (modelId: string, targetAgentId?: string) => {
+  const handleModelChange = useCallback((modelId: string, targetAgentId?: string) => {
     const agentId = targetAgentId || selectedAgentId;
     const agent = availableAgents.find((item) => item.id === agentId)
       ?? (effectiveSelectedAgent?.id === agentId ? effectiveSelectedAgent : undefined);
@@ -231,14 +250,22 @@ export function useAgentRuntimeOptions({
       ? modelOption
       : agent?.configOptions?.find((item) => matches(item, 'model'));
     if (option) selectConfigValue(option.id, modelId, agentId);
-  };
+  }, [availableAgents, effectiveSelectedAgent, modelOption, selectConfigValue, selectedAgentId, sessionAgentId]);
+
+  const handleReportedModeChange = useCallback((value: string) => {
+    if (modeOption) updateConfigValue(modeOption.id, value);
+  }, [modeOption, updateConfigValue]);
+
+  const handleModeChange = useCallback((value: string) => {
+    if (modeOption) selectConfigValue(modeOption.id, value);
+  }, [modeOption, selectConfigValue]);
+
+  const handleReasoningEffortChange = useCallback((value: string) => {
+    if (reasoningOption) selectConfigValue(reasoningOption.id, value);
+  }, [reasoningOption, selectConfigValue]);
 
   return {
-    availableModels: modelOption?.options.map((option) => ({
-      modelId: option.value,
-      name: option.name,
-      description: option.description,
-    })) ?? [],
+    availableModels,
     availableModes,
     availableReasoningEfforts,
     additionalConfigOptions,
@@ -250,11 +277,9 @@ export function useAgentRuntimeOptions({
     selectedReasoningEffortId,
     handleSessionConfigOptions,
     handleModelChange,
-    handleReportedModeChange: (value: string) =>
-      modeOption && updateConfigValue(modeOption.id, value),
-    handleModeChange: (value: string) => modeOption && selectConfigValue(modeOption.id, value),
-    handleReasoningEffortChange: (value: string) =>
-      reasoningOption && selectConfigValue(reasoningOption.id, value),
+    handleReportedModeChange,
+    handleModeChange,
+    handleReasoningEffortChange,
     handleConfigOptionChange: selectConfigValue,
   };
 }

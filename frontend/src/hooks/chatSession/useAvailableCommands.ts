@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { AgentOption, AvailableCommand } from '../../types/chat';
 import { ACPBridge } from '../../utils/bridge';
 
+const EMPTY_COMMANDS: AvailableCommand[] = [];
+
 export function useAvailableCommands(availableAgents: AgentOption[], selectedAgentId: string): AvailableCommand[] {
   const [availableCommandsByAgent, setAvailableCommandsByAgent] = useState<Record<string, AvailableCommand[]>>({});
 
@@ -28,5 +30,5 @@ export function useAvailableCommands(availableAgents: AgentOption[], selectedAge
 
   return selectedAgentId
     ? (availableCommandsByAgent[selectedAgentId] ?? ACPBridge.getAvailableCommands(selectedAgentId))
-    : [];
+    : EMPTY_COMMANDS;
 }

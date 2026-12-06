@@ -65,6 +65,7 @@ import {
 let bridgeRequestCounter = 0;
 let latestGlobalSettings: GlobalSettingsPayload | undefined;
 const availableCommandsByAdapter = new Map<string, AvailableCommand[]>();
+const EMPTY_AVAILABLE_COMMANDS: AvailableCommand[] = [];
 const pendingRpcMethodsById = new Map<string | number, string>();
 const toolCallRawInputCache = new ToolCallRawInputCache();
 const BRIDGE_REQUEST_TIMEOUT_MS = 120_000;
@@ -402,7 +403,7 @@ export const ACPBridge = {
   onAvailableCommands: (callback: (e: CustomEvent<AvailableCommandsEvent>) => void) => onBridgeEvent(EVENT_NAMES.AVAILABLE_COMMANDS, callback),
 
   getAvailableCommands: (adapterId: string) => {
-    return availableCommandsByAdapter.get(adapterId) ?? [];
+    return availableCommandsByAdapter.get(adapterId) ?? EMPTY_AVAILABLE_COMMANDS;
   },
 
   onPermissionRequest: (callback: (e: CustomEvent<PermissionRequestEvent>) => void) => onBridgeEvent(EVENT_NAMES.PERMISSION, callback),

@@ -197,7 +197,7 @@ export const EditActivity: React.FC<Props> = ({ entry, isActivePrompt }) => {
   return (
     <ExpandableActivity icon={<Pencil size={13} className="flex-shrink-0" />} status={entry.status} isActivePrompt={isActivePrompt}
       label={fileName
-        ? <>Edited <InlineButton onClick={handleOpenFile} className="hover:underline">{fileName}</InlineButton></>
+        ? <>{isFinished ? 'Edited' : 'Editing'} <InlineButton onClick={handleOpenFile} className="hover:underline">{fileName}</InlineButton></>
         : isFinished ? 'Edited file' : 'Editing file...'}
       trailing={<>
         <LineChanges additions={additions} deletions={deletions} className="ml-0.5" />

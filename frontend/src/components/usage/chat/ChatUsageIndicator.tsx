@@ -24,7 +24,7 @@ export function ChatUsageIndicator({ agentId, modelId }: ChatUsageIndicatorProps
     case 'codex':
       return <CodexChatUsage />;
     case 'antigravity':
-      return <AntigravityChatUsage />;
+      return <AntigravityChatUsage modelId={modelId} />;
     case 'github-copilot-cli':
       return <CopilotChatUsage />;
     case 'cursor-cli':

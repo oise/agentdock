@@ -86,7 +86,7 @@ const linkButtonFocusClassName = [
 
 function UsageSection({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-ide-small">{children}</div>
+    <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-ide-small">{children}</div>
   );
 }
 
@@ -395,7 +395,7 @@ export function AgentManagementView({
                   </div>
 
                   {/* A narrow section moves the buttons to a row below the text. */}
-                  <div className="flex shrink-0 flex-col items-end gap-2 py-4 whitespace-nowrap empty:hidden
+                  <div className="flex shrink-0 flex-col items-end gap-2 py-4 ml-2 whitespace-nowrap empty:hidden
                     section-medium:w-full section-medium:flex-row section-medium:flex-wrap section-medium:items-center
                     section-medium:pt-0">
                     {isInstalling ? (

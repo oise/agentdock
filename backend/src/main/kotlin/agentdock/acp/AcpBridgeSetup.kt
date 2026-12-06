@@ -28,8 +28,13 @@ internal fun AcpBridge.installServiceCallbacks() {
     service.setOnAvailableCommands { adapterId, commands ->
         pushAvailableCommands(adapterId, commands)
     }
-    service.setOnAdapterInitializationStateChanged { _, _, _ ->
+    val lastInitStates = java.util.concurrent.ConcurrentHashMap<String, AcpClientService.AdapterInitializationStatus>()
+    service.setOnAdapterInitializationStateChanged { adapterId, status, _ ->
+        val previous = lastInitStates.put(adapterId, status)
         scope.launch(Dispatchers.IO) { pushAdapters() }
+        if (status == AcpClientService.AdapterInitializationStatus.Ready && previous != status) {
+            fetchAndPushUsage(adapterId, view = true, retryIfEmpty = true)
+        }
     }
     service.setOnSessionConfigOptionsChanged { chatId, metadata, applyCurrentValues ->
         val adapterId = service.activeAdapterName(chatId) ?: return@setOnSessionConfigOptionsChanged
@@ -537,23 +542,7 @@ internal fun AcpBridge.installAdapterQueries() {
     host.register("fetchUsage") { payload ->
         val (parsedAdapterId, view) = parseFetchUsagePayload(payload)
         val adapterId = parsedAdapterId ?: payload.trim()
-        scope.launch(Dispatchers.IO) {
-            val push: (String) -> Unit = { json ->
-                host.eval(jsCallback("__onUsageData", adapterId.jsStringLiteral(), json.jsStringLiteral()))
-            }
-            // A view keeps showing the older data until the newer data arrives.
-            val result = AcpUsageDataFetcher.fetchUsageData(
-                adapterId,
-                if (view) AcpUsageDataFetcher.VIEW_MAX_AGE else Duration.ZERO,
-                onStale = push.takeIf { view }
-            )
-            if (result.isNotBlank()) {
-                AcpQuotaService.getInstance().updateQuotaForAdapter(adapterId, result)
-            } else if (adapterId == "cursor-cli") {
-                AcpQuotaService.getInstance().clearQuotaForAdapter(adapterId)
-            }
-            push(result)
-        }
+        fetchAndPushUsage(adapterId, view)
     }
 
     host.register("terminalCapability") { payload ->
@@ -618,6 +607,32 @@ private fun AcpBridge.launchAuthAction(
     authActionJobs[adapterId] = job
     previousJob?.cancel()
     job.start()
+}
+
+internal fun AcpBridge.fetchAndPushUsage(
+    adapterId: String,
+    view: Boolean,
+    retryIfEmpty: Boolean = false
+) {
+    if (!AcpUsageDataFetcher.supportsUsageData(adapterId)) return
+    scope.launch(Dispatchers.IO) {
+        val push: (String) -> Unit = { json ->
+            host.eval(jsCallback("__onUsageData", adapterId.jsStringLiteral(), json.jsStringLiteral()))
+        }
+        // A view keeps showing the older data until the newer data arrives.
+        val result = AcpUsageDataFetcher.fetchUsageData(
+            adapterId,
+            if (view) AcpUsageDataFetcher.VIEW_MAX_AGE else Duration.ZERO,
+            onStale = push.takeIf { view },
+            retryIfEmpty = retryIfEmpty
+        )
+        if (result.isNotBlank()) {
+            AcpQuotaService.getInstance().updateQuotaForAdapter(adapterId, result)
+        } else if (adapterId == "cursor-cli") {
+            AcpQuotaService.getInstance().clearQuotaForAdapter(adapterId)
+        }
+        push(result)
+    }
 }
 
 internal fun AcpBridge.pushLogEntry(entry: AcpLogEntry) {

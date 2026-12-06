@@ -22,13 +22,25 @@ internal object AcpUsageDataFetcher {
     private const val LOCAL_USAGE_TIMEOUT_SECONDS = 30L
     // Shortest interval between requests to a provider; frequent polling gets blocked.
     private val MIN_USAGE_REQUEST_INTERVAL = 10.seconds
-    private val ANTIGRAVITY_MIN_USAGE_REQUEST_INTERVAL = 60.seconds
     /** Age up to which cached data is good enough when the user opens a view showing it. */
     val VIEW_MAX_AGE = 2.minutes
+    private const val SUBSCRIPTION_FALLBACK_JSON = """{"authType":"subscription"}"""
+    private val SUPPORTED_USAGE_ADAPTERS = setOf(
+        "claude-code",
+        "codex",
+        "antigravity",
+        "github-copilot-cli",
+        "cursor-cli",
+    )
     private data class UsageCacheEntry(val attemptedAtNanos: Long, val value: String)
 
     private val usageCache = ConcurrentHashMap<String, UsageCacheEntry>()
     private val usageCacheLocks = ConcurrentHashMap<String, Any>()
+
+    fun supportsUsageData(adapterId: String): Boolean = adapterId in SUPPORTED_USAGE_ADAPTERS
+
+    private fun hasQuotaPayload(value: String): Boolean =
+        value.isNotBlank() && value != SUBSCRIPTION_FALLBACK_JSON
 
     fun discardCachedUsage(adapterId: String) {
         val lock = usageCacheLocks.computeIfAbsent(adapterId) { Any() }
@@ -40,17 +52,30 @@ internal object AcpUsageDataFetcher {
     /**
      * Returns the adapter's usage JSON, or an empty string for adapters without usage data.
      * A cached value younger than [maxAge] is returned without a request; an older one is passed to [onStale] first.
+     * Empty or quota-less cached responses are only held for [MIN_USAGE_REQUEST_INTERVAL], and bypassed when [retryIfEmpty] is set.
      */
-    fun fetchUsageData(adapterId: String, maxAge: Duration, onStale: ((String) -> Unit)? = null): String {
+    fun fetchUsageData(
+        adapterId: String,
+        maxAge: Duration,
+        onStale: ((String) -> Unit)? = null,
+        retryIfEmpty: Boolean = false
+    ): String {
+        if (!supportsUsageData(adapterId)) return ""
         if (runCatching { !AcpAdapterPaths.isDownloaded(adapterId) }.getOrDefault(true)) return ""
         if (adapterId == "antigravity" && !isAntigravityLoginConfirmed()) return ""
-        val minInterval = if (adapterId == "antigravity") ANTIGRAVITY_MIN_USAGE_REQUEST_INTERVAL else MIN_USAGE_REQUEST_INTERVAL
         val lock = usageCacheLocks.computeIfAbsent(adapterId) { Any() }
         return synchronized(lock) {
             val now = System.nanoTime()
             val cached = usageCache[adapterId]
-            if (cached != null && now - cached.attemptedAtNanos < maxOf(maxAge, minInterval).inWholeNanoseconds) {
-                return@synchronized cached.value
+            if (cached != null) {
+                val freshForNanos = when {
+                    hasQuotaPayload(cached.value) -> maxOf(maxAge, MIN_USAGE_REQUEST_INTERVAL).inWholeNanoseconds
+                    retryIfEmpty -> 0L
+                    else -> MIN_USAGE_REQUEST_INTERVAL.inWholeNanoseconds
+                }
+                if (now - cached.attemptedAtNanos < freshForNanos) {
+                    return@synchronized cached.value
+                }
             }
             cached?.value?.takeIf { it.isNotBlank() }?.let { onStale?.invoke(it) }
             val value = when (adapterId) {
@@ -61,7 +86,7 @@ internal object AcpUsageDataFetcher {
                 "cursor-cli" -> fetchCursorUsageDataUncached()
                 else -> ""
             }
-            usageCache[adapterId] = UsageCacheEntry(now, value)
+            usageCache[adapterId] = UsageCacheEntry(System.nanoTime(), value)
             value
         }
     }
@@ -89,8 +114,8 @@ internal object AcpUsageDataFetcher {
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 val obj = Json.parseToJsonElement(body).jsonObject
                 JsonObject(obj + ("authType" to JsonPrimitive("subscription"))).toString()
-            } else """{"authType":"subscription"}"""
-        } catch (_: Exception) { """{"authType":"subscription"}""" }
+            } else SUBSCRIPTION_FALLBACK_JSON
+        } catch (_: Exception) { SUBSCRIPTION_FALLBACK_JSON }
     }
 
     private fun fetchCodexUsageDataUncached(): String {
@@ -117,8 +142,8 @@ internal object AcpUsageDataFetcher {
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 val obj = Json.parseToJsonElement(body).jsonObject
                 JsonObject(obj + ("authType" to JsonPrimitive("subscription"))).toString()
-            } else """{"authType":"subscription"}"""
-        } catch (_: Exception) { """{"authType":"subscription"}""" }
+            } else SUBSCRIPTION_FALLBACK_JSON
+        } catch (_: Exception) { SUBSCRIPTION_FALLBACK_JSON }
     }
 
     private fun fetchCursorUsageDataUncached(): String {

@@ -290,11 +290,14 @@ private fun AcpBridge.ensureLoginStatusCheckStarted(
             try {
                 val loggedIn = AcpLoginStatus.resolve(info, service)
                 if (loggedIn != null) {
-                    val becameLoggedIn = loggedIn && service.loginStatusStates[info.id] == false
-                    service.loginStatusStates[info.id] = loggedIn
+                    val previous = service.loginStatusStates.put(info.id, loggedIn)
+                    val becameLoggedIn = loggedIn && previous == false
                     if (becameLoggedIn) {
                         service.stopSharedProcess(info.id)
                         service.initializeAdapterInBackground(info.id)
+                    }
+                    if (loggedIn && previous != true) {
+                        fetchAndPushUsage(info.id, view = true, retryIfEmpty = true)
                     }
                     true
                 } else if (AcpLoginStatus.isSupported(info, service) == false) {

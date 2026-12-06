@@ -429,6 +429,7 @@ export function useChatSession({
       if (chunk.type === 'prompt_done') {
         markFlushUnscheduled();
         applyBufferedChunks('prompt-done');
+        ACPBridge.requestHistoryList();
       }
     });
 

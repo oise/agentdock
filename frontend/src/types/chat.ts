@@ -726,6 +726,8 @@ declare global {
     __readUiVisibility?: () => void;
     /** Answered with an `agent-dock-ui-zoom` event carrying the current UI zoom. */
     __readUiZoom?: () => void;
+    /** JCEF only: asks where to save `{ name, html }` and writes the file there. */
+    __saveHtmlFile?: (payload: string) => void;
     /** Answered with an `agent-dock-browser-address` event carrying the page's web server address, empty while it does not run. */
     __readBrowserAddress?: () => void;
     /**

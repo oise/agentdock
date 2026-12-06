@@ -1,0 +1,103 @@
+/* The exported conversation HTML file (`conversationExport.ts`), which carries the IDE variables the chat had: the page,
+   and fixed light colors for printing. */
+
+/* As Tailwind's preflight, which the `border` classes of `markdown.css` rely on. */
+*, ::before, ::after {
+    box-sizing: border-box;
+    border: 0 solid;
+}
+
+body {
+    max-width: var(--app-content-max-width);
+    margin: 0 auto;
+    padding: 2rem 1rem;
+    line-height: 1.5;
+    font-family: var(--ide-font-family);
+    font-size: var(--ide-font-size);
+    color: var(--ide-Label-foreground);
+    background: var(--ide-Panel-background);
+}
+
+h1.title {
+    font-size: 1.5rem;
+    margin: 0 0 2rem;
+}
+
+pre, code {
+    font-family: var(--ide-code-font-family);
+    font-size: 0.9em;
+}
+
+pre {
+    color: var(--ide-Label-foreground);
+}
+
+:not(pre) > code {
+    border-radius: 4px;
+    padding: 0.1em 0.3em;
+    background: var(--ide-editor-bg);
+}
+
+a {
+    color: var(--ide-Hyperlink-linkColor);
+}
+
+img {
+    display: block;
+    max-width: 100%;
+    margin: 0.5rem 0;
+    border-radius: 8px;
+}
+
+.message {
+    margin: 1.5rem 0;
+}
+
+.role, .question, .bubble blockquote {
+    color: color-mix(in srgb, var(--ide-Label-foreground), transparent 40%);
+}
+
+.role {
+    margin-bottom: 0.25rem;
+    font-size: 0.85em;
+    font-weight: 600;
+}
+
+.bubble {
+    border-radius: 12px;
+    padding: 0.75rem 1rem;
+    background: var(--user-message-bg);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.bubble blockquote {
+    margin: 0.25rem 0;
+    border-left: 2px solid var(--ide-Borders-color);
+    padding-left: 0.75rem;
+}
+
+.plan {
+    padding-left: 1.5rem;
+}
+
+@media print {
+    :root {
+        --ide-Panel-background: #fff;
+        --ide-Label-foreground: #1f2328;
+        --ide-Borders-color: #d0d7de;
+        --ide-Hyperlink-linkColor: #0969da;
+        --ide-Button-default-focusColor: #0969da;
+        --ide-editor-bg: #f6f8fa;
+        --ide-List-hoverBackground: #f6f8fa;
+        --user-message-bg: #eef2f7;
+        --ide-syntax-keyword: #cf222e;
+        --ide-syntax-string: #0a3069;
+        --ide-syntax-number: #0550ae;
+        --ide-syntax-comment: #6e7781;
+        --ide-syntax-function: #8250df;
+        --ide-syntax-class: #953800;
+        --ide-syntax-tag: #116329;
+        --ide-syntax-attr: #0550ae;
+    }
+}

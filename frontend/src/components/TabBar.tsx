@@ -83,7 +83,8 @@ export default function TabBar({
   const [tabFocusedControl, setTabFocusedControl] = useState<'new' | 'details' | 'menu' | null>(null);
   const [focusedTabId, setFocusedTabId] = useState<string | null>(null);
   const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
+  // A press within the navigation menu, including its portaled row menus and dialogs, whose React events reach it.
+  const menuPressRef = useRef<MouseEvent | null>(null);
   const menuListRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const lastInteractionWasTabRef = useRef(false);
@@ -100,7 +101,7 @@ export default function TabBar({
     const onPointerDown = (event: MouseEvent) => {
       lastInteractionWasTabRef.current = false;
       setTabFocusedControl(null);
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+      if (menuPressRef.current !== event) {
         setMenuOpen(false);
       }
     };
@@ -223,7 +224,7 @@ export default function TabBar({
         ) : null}
 
         {/* Navigation menu */}
-        <div className="relative" ref={menuRef}>
+        <div className="relative" onMouseDown={(event) => { menuPressRef.current = event.nativeEvent; }}>
           <button
             ref={menuButtonRef}
             onClick={() => {

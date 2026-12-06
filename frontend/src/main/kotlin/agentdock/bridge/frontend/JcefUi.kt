@@ -4,12 +4,18 @@ import com.intellij.ide.BrowserUtil
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.fileChooser.FileChooserFactory
+import com.intellij.openapi.fileChooser.FileSaverDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.Disposer
 import com.intellij.ui.jcef.JBCefBrowser
 import com.intellij.ui.jcef.JBCefBrowserBase
 import com.intellij.ui.jcef.JBCefJSQuery
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.awt.Cursor
 import java.awt.event.HierarchyEvent
 import java.awt.event.HierarchyListener
@@ -18,8 +24,9 @@ import java.awt.event.HierarchyListener
  * The UI shown in the IDE's own JCEF browser.
  *
  * Its commands enter through one query. Those touching the Swing component the browser lives in
- * (the cursor, the repaint, zoom and visibility) and moving the UI between here and a web browser
- * are answered here; the rest go to [bridge].
+ * (the cursor, the repaint, zoom and visibility), saving an exported chat, which a web browser
+ * downloads instead, and moving the UI between here and a web browser are answered here; the rest
+ * go to [bridge].
  */
 internal class JcefUi(
     private val project: Project,
@@ -107,6 +114,20 @@ internal class JcefUi(
         }
         commands.register("readUiVisibility") {
             ApplicationManager.getApplication().invokeLater({ pushUiVisibility() }, ModalityState.any())
+        }
+
+        commands.register("saveHtmlFile") { payload ->
+            val file = Json.parseToJsonElement(payload).jsonObject
+            val name = file["name"]?.jsonPrimitive?.contentOrNull ?: return@register
+            val html = file["html"]?.jsonPrimitive?.contentOrNull ?: return@register
+            ApplicationManager.getApplication().invokeLater({
+                val target = FileChooserFactory.getInstance()
+                    .createSaveFileDialog(FileSaverDescriptor("Export as HTML", "", "html"), project)
+                    .save(name) ?: return@invokeLater
+                runCatching { target.file.writeText(html) }.onFailure {
+                    Messages.showErrorDialog(project, "The file could not be saved: ${it.message}", "Agent Dock")
+                }
+            }, ModalityState.any())
         }
 
         commands.register("takeOverUi") { takeOver() }

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Archive, ArchiveRestore, Copy, FolderInput, Pencil, SquareTerminal, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Copy, FileDown, FolderInput, Pencil, SquareTerminal, Trash2 } from 'lucide-react';
 import type { HistorySessionMeta } from '../../types/chat';
 import { ACPBridge } from '../../utils/bridge';
 import { popupMenuItemClassName } from '../ui/PopupMenu';
@@ -20,18 +20,20 @@ export const existingGroup = (groups: string[], group: string | null) =>
   groups.length > 0 && (group === '' || groups.includes(group ?? '')) ? group : null;
 
 /**
- * `popupMenuActions` items of a chat's row menu in the history and the sidebar: renaming, and for a conversation
- * of the history (`item`) pinning, moving to a group, opening in the terminal, copying the path of its stored data (while
- * there is data), archiving or unarchiving, and deleting.
+ * `popupMenuActions` items of a chat's row menu in the history and the open chat list: renaming, exporting an open chat
+ * (`onExport`), and for a conversation of the history (`item`) pinning, moving to a group, opening in the terminal,
+ * copying the path of its stored data (while there is data), archiving or unarchiving, and deleting.
  */
-export function conversationMenuActions(item: HistorySessionMeta | undefined, { groups, canOpenCli, onRename, onDelete }: {
+export function conversationMenuActions(item: HistorySessionMeta | undefined, { groups, canOpenCli, onRename, onExport, onDelete }: {
   groups: string[];
   canOpenCli: boolean;
   onRename: () => void;
+  onExport?: () => void;
   onDelete: () => void;
 }): Array<PopupMenuAction | ((close: () => void) => ReactNode)> {
   const rename = { label: 'Rename', icon: <Pencil size={12} aria-hidden="true" />, onClick: onRename };
-  if (!item) return [rename];
+  const exportHtml = onExport ? [{ label: 'Export as HTML', icon: <FileDown size={12} aria-hidden="true" />, onClick: onExport }] : [];
+  if (!item) return [rename, ...exportHtml];
   const { projectPath, conversationId, dataFilePath } = item;
   return [
     rename,
@@ -55,6 +57,7 @@ export function conversationMenuActions(item: HistorySessionMeta | undefined, { 
       icon: <Copy size={12} aria-hidden="true" />,
       onClick: () => { navigator.clipboard.writeText(dataFilePath).catch(() => {}); },
     }] : []),
+    ...exportHtml,
     {
       label: item.archived ? 'Unarchive' : 'Archive',
       icon: item.archived ? <ArchiveRestore size={12} aria-hidden="true" /> : <Archive size={12} aria-hidden="true" />,

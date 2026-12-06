@@ -132,6 +132,7 @@ internal object BridgeScripts {
             ${if (client == "browser") "" else "window.__requestHostRepaint = function(reason) { invoke('repaint', reason || ''); };"}
             window.__readUiVisibility = function() { invoke('readUiVisibility', ''); };
             ${if (client == "browser") "" else "window.__readUiZoom = function() { invoke('readUiZoom', ''); };"}
+            ${if (client == "browser") "" else "window.__saveHtmlFile = function(payload) { invoke('saveHtmlFile', payload); };"}
             window.__setAttentionBadge = function(level, processing) { invoke('setAttentionBadge', (level || '') + (processing ? ' processing' : '')); };
             window.__readBrowserAddress = function() { invoke('readBrowserAddress', ''); };
             window.__loadUiWorkspace = function() { invoke('loadUiWorkspace', ''); };

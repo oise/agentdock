@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { EllipsisVertical, Pencil, X } from 'lucide-react';
+import { EllipsisVertical, X } from 'lucide-react';
 import { conversationKeyOf } from '../../types/chat';
 import type { AgentOption, ChatTab, HistorySessionMeta, TabUiFlags } from '../../types/chat';
 import { ACPBridge } from '../../utils/bridge';
+import { requestConversationExport } from '../../utils/conversationExport';
 import { focusChatOutput } from '../../hooks/useShortcuts';
 import ConfirmationModal from '../ConfirmationModal';
 import { PopupMenu, popupMenuActions } from '../ui/PopupMenu';
@@ -56,10 +57,9 @@ export function ChatStatusIndicator({ flags, tooltipPlacement, className }: {
 
 /**
  * The header names the listed chats and offers "Close all" while any chat is open. Pinned chats always show
- * the pin (unpinning them) before the status indicator; closed ones have no close button. In the sidebar rows can be
- * reordered by dragging, and pinning, renaming, moving to a group, opening in the terminal and deleting sit in a row
- * menu; in the tab bar menu (`onAction` given, closing the menu), where a nested menu would be awkward, pin and rename
- * are row buttons.
+ * the pin (unpinning them) before the status indicator; closed ones have no close button. Pinning, renaming, exporting,
+ * moving to a group, opening in the terminal and deleting sit in a row menu, in the sidebar and in the tab bar menu
+ * (`onAction` given, closing the menu). In the sidebar rows can be reordered by dragging.
  */
 export function OpenChatList({
   chats,
@@ -140,8 +140,8 @@ export function OpenChatList({
           const togglePin = historyItem
             ? () => ACPBridge.updateHistoryConversations(historyItem.projectPath, [conversationId], { pinned: !pinned })
             : undefined;
-          // Pinned chats show the pin, the tab bar menu also offers it on unpinned ones.
-          const showPinButton = togglePin && (pinned || !sidebar);
+          // Pinned chats show the pin; the row menu pins the others.
+          const showPinButton = togglePin && pinned;
           // Resuming in the terminal suits only closed chats.
           const canOpenCli = !!tab.closed && agents.some((agent) => agent.id === historyItem?.adapterName && agent.cliResumeAvailable);
           const isActive = tab.id === activeTabId;
@@ -192,32 +192,26 @@ export function OpenChatList({
                     </span>
                     <span className="min-w-0 flex-1 truncate pr-1 group-reveal:pr-0" onDoubleClick={() => setRenamingTabId(tab.id)}>{tab.title}</span>
                   </button>
-                  {sidebar ? (
-                    <PopupMenu
-                      renderTrigger={(trigger) => (
-                        <RowAction label={`More actions for ${tab.title}`} tooltip="More actions" menu={false}
-                          placement={tooltipPlacement} trigger={trigger}>
-                          <EllipsisVertical size={14} aria-hidden="true" />
-                        </RowAction>
-                      )}
-                    >
-                      {popupMenuActions(conversationMenuActions(historyItem, {
-                        groups,
-                        canOpenCli,
-                        onRename: () => setRenamingTabId(tab.id),
-                        onDelete: () => historyItem && setPendingDeleteChat({
-                          conversationId,
-                          projectPath: historyItem.projectPath,
-                          open: !tab.closed,
-                        }),
-                      }), true)}
-                    </PopupMenu>
-                  ) : (
-                    <RowAction label={`Rename ${tab.title}`} tooltip="Rename" menu placement={tooltipPlacement}
-                      onClick={() => setRenamingTabId(tab.id)}>
-                      <Pencil size={12} strokeWidth={2.5} aria-hidden="true" />
-                    </RowAction>
-                  )}
+                  <PopupMenu
+                    renderTrigger={(trigger) => (
+                      <RowAction label={`More actions for ${tab.title}`} tooltip="More actions" menu={false}
+                        placement={tooltipPlacement} trigger={trigger}>
+                        <EllipsisVertical size={14} aria-hidden="true" />
+                      </RowAction>
+                    )}
+                  >
+                    {popupMenuActions(conversationMenuActions(historyItem, {
+                      groups,
+                      canOpenCli,
+                      onRename: () => setRenamingTabId(tab.id),
+                      onExport: tab.closed ? undefined : () => requestConversationExport(tab.conversationId, tab.title),
+                      onDelete: () => historyItem && setPendingDeleteChat({
+                        conversationId,
+                        projectPath: historyItem.projectPath,
+                        open: !tab.closed,
+                      }),
+                    }), true)}
+                  </PopupMenu>
                   {tab.closed ? null : (
                     <RowAction label={`Close ${tab.title}`} tooltip="Close" menu={!sidebar} placement={tooltipPlacement}
                       className={hasStatus || showPinButton ? '' : 'group-reveal:mr-1'}

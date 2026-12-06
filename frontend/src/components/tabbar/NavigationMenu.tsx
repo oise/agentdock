@@ -39,6 +39,8 @@ export function NavigationMenu({
         whitespace-nowrap bg-background-secondary border border-border rounded-[8px] py-1.5 z-50 text-ide-small"
       role="menu"
       onKeyDown={(event) => {
+        // A row menu, whose keys reach here through React, handles its own.
+        if (event.defaultPrevented) return;
         if (event.key === 'Escape') {
           event.preventDefault();
           onCloseMenu();

@@ -15,11 +15,15 @@ export interface ChatInputProps {
   composerLoadRevision?: number;
   onInputChange: (val: string) => void;
   onSend: () => void;
+  /** Adds the message to the queue also when sending would add it to the running turn. */
+  onQueue: () => void;
   scheduleEnabled?: boolean;
   onScheduleModeChange?: (enabled: boolean) => void;
   queueError?: string;
   onStop: () => void;
   isSending: boolean;
+  /** Sending adds an unscheduled message to the turn the agent is running. */
+  canSteer?: boolean;
   agentOptions: DropdownOption[];
   selectedAgentId: string;
   onAgentChange: (id: string) => void;

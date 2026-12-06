@@ -226,6 +226,8 @@ class AcpClientService private constructor(val project: Project) {
         @Volatile var sessionDeleteAvailable: Boolean = false
         @Volatile var sessionCloseAvailable: Boolean = false
         @Volatile var mcpHttpAvailable: Boolean = false
+        /** The agent takes messages into a running turn through `_session/steering`. */
+        @Volatile var steeringSupported: Boolean = false
         @Volatile var protocolScope: CoroutineScope? = null
         @Volatile var isInitialized: Boolean = false
         @Volatile var sessionUpdateWrapped: Boolean = false
@@ -285,6 +287,7 @@ class AcpClientService private constructor(val project: Project) {
             sessionDeleteAvailable = false
             sessionCloseAvailable = false
             mcpHttpAvailable = false
+            steeringSupported = false
             protocolScope?.coroutineContext?.cancel()
             protocolScope = null
             isInitialized = false

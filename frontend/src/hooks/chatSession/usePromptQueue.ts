@@ -6,8 +6,11 @@ const MAX_PROMPT_QUEUE_ITEMS = 10;
 interface UsePromptQueueOptions {
   canDrain: boolean;
   canPreempt: boolean;
+  /** The agent takes messages into the turn it is running. */
+  canSteer: boolean;
   onDrain: (prompt: QueuedPrompt) => void;
   onPreempt: () => Promise<boolean>;
+  onSteer: (prompt: QueuePromptDraft) => Promise<void>;
   /** The queue a restored chat had; read on mount only. */
   initialItems?: QueuedPrompt[];
 }
@@ -24,13 +27,19 @@ export function asQueuedPrompt(prompt: QueuePromptDraft): QueuedPrompt {
   return 'id' in prompt ? prompt as QueuedPrompt : { ...prompt, id: nextQueuedPromptId() };
 }
 
-export function usePromptQueue({ canDrain, canPreempt, onDrain, onPreempt, initialItems = [] }: UsePromptQueueOptions) {
+export function usePromptQueue({ canDrain, canPreempt, canSteer, onDrain, onPreempt, onSteer, initialItems = [] }: UsePromptQueueOptions) {
   const [items, setItems] = useState<QueuedPrompt[]>(initialItems);
   const itemsRef = useRef<QueuedPrompt[]>(initialItems);
   const onDrainRef = useRef(onDrain);
   const onPreemptRef = useRef(onPreempt);
+  const onSteerRef = useRef(onSteer);
   const preemptingRef = useRef(false);
   const drainingRef = useRef(false);
+  // Cleared with the queue, so a message the agent refused after that does not come back.
+  const queueGenerationRef = useRef(0);
+  const steerCountRef = useRef(0);
+  // The order in which the user sent the messages the agent refused.
+  const refusedSteerOrderRef = useRef(new Map<string, number>());
   const [isPreempting, setIsPreempting] = useState(false);
 
   useEffect(() => {
@@ -50,6 +59,10 @@ export function usePromptQueue({ canDrain, canPreempt, onDrain, onPreempt, initi
     onPreemptRef.current = onPreempt;
   }, [onPreempt]);
 
+  useEffect(() => {
+    onSteerRef.current = onSteer;
+  }, [onSteer]);
+
   const updateItems = useCallback((updater: (prev: QueuedPrompt[]) => QueuedPrompt[]) => {
     const next = updater(itemsRef.current);
     itemsRef.current = next;
@@ -58,6 +71,8 @@ export function usePromptQueue({ canDrain, canPreempt, onDrain, onPreempt, initi
   }, []);
 
   const clearQueue = useCallback(() => {
+    queueGenerationRef.current += 1;
+    refusedSteerOrderRef.current.clear();
     updateItems(() => []);
   }, [updateItems]);
 
@@ -81,6 +96,28 @@ export function usePromptQueue({ canDrain, canPreempt, onDrain, onPreempt, initi
       return next;
     });
     return true;
+  }, [updateItems]);
+
+  /**
+   * Adds the prompt to the running turn. When the turn has ended or the agent refuses it, the prompt, which
+   * the user has already sent, becomes the next one, even when the queue is full, after those sent before it.
+   */
+  const steerPrompt = useCallback((prompt: QueuePromptDraft) => {
+    const generation = queueGenerationRef.current;
+    const order = ++steerCountRef.current;
+    onSteerRef.current(prompt).catch((error) => {
+      console.warn('[usePromptQueue] The message was not added to the running turn:', error);
+      if (generation !== queueGenerationRef.current) return;
+      const item = { ...asQueuedPrompt(prompt), scheduledAt: undefined };
+      const refusedOrder = refusedSteerOrderRef.current;
+      refusedOrder.set(item.id, order);
+      updateItems((prev) => {
+        const index = prev.findIndex((queued) => !((refusedOrder.get(queued.id) ?? Infinity) < order));
+        const next = [...prev];
+        next.splice(index === -1 ? next.length : index, 0, item);
+        return next;
+      });
+    });
   }, [updateItems]);
 
   const removeQueuedPrompt = useCallback((id: string) => {
@@ -126,6 +163,12 @@ export function usePromptQueue({ canDrain, canPreempt, onDrain, onPreempt, initi
       return;
     }
 
+    if (canSteer) {
+      updateItems((prev) => prev.filter((queued) => queued.id !== id));
+      steerPrompt(item);
+      return;
+    }
+
     updateItems((prev) => [{ ...item, scheduledAt: undefined }, ...prev.filter((queued) => queued.id !== id)]);
     if (!canPreempt || preemptingRef.current) return;
 
@@ -136,7 +179,7 @@ export function usePromptQueue({ canDrain, canPreempt, onDrain, onPreempt, initi
     }).catch(() => {
       setPreempting(false);
     });
-  }, [canDrain, canPreempt, setPreempting, updateItems]);
+  }, [canDrain, canPreempt, canSteer, setPreempting, steerPrompt, updateItems]);
 
   const firstPrompt = items[0];
   useEffect(() => {
@@ -170,6 +213,7 @@ export function usePromptQueue({ canDrain, canPreempt, onDrain, onPreempt, initi
   return {
     queuedPrompts: items,
     enqueuePrompt,
+    steerPrompt,
     clearQueue,
     removeQueuedPrompt,
     takeQueuedPrompt,

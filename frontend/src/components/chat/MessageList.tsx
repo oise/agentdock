@@ -212,6 +212,9 @@ function MessageList({
       if (block.type === 'text' || block.type === 'elicitation_answer') {
         return (block as any).text?.length || 0;
       }
+      if (block.type === 'steering_prompt') {
+        return block.blocks.reduce((size, inner) => size + getBlockSize(inner), 0);
+      }
       // Fixed weight per tool call: their collapsed rows mount the raw JSON, results and diffs only on expand
       if (block.type === 'exploring') {
         return 100 * ((block as ExploringBlock).entries?.length ?? 0);
@@ -667,6 +670,7 @@ function MessageList({
                 promptNumber={promptNumber}
                 isPromptBookmarked={promptNumber !== undefined ? bookmarkedPromptNumbers?.has(promptNumber) : false}
                 onTogglePromptBookmark={onTogglePromptBookmark}
+                forceExpanded={search.currentMessageId === message.id}
               />
             );
           }

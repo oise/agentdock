@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useId, type MouseEvent } from 'react';
 import type { ExploringBlock, ImageBlock, Message, RichContentBlock, TextBlock, ToolCallBlock } from '../../types/chat';
 import { MarkdownMessage, markdownImages } from './MarkdownMessage';
 import { ContentBlockRenderer } from './blocks/ContentBlockRenderer';
+import { steeringPromptMessage, userMessageImages, userMessageTexts } from './UserMessage';
 import { WorkingBlock, workingBlockImages } from './blocks/WorkingBlock';
 import { imageDataSrc, toolCallImageSrc } from '../../utils/toolCallImages';
 import { Tooltip } from './shared/Tooltip';
@@ -19,6 +20,8 @@ interface AssistantMessageProps {
   promptNumber?: number;
   isPromptBookmarked?: boolean;
   onTogglePromptBookmark?: (promptNumber: number) => void;
+  // Expands the messages the user added to the turn, as for the chat search's current match.
+  forceExpanded?: boolean;
 }
 
 function formatDuration(seconds?: number): string | null {
@@ -57,11 +60,12 @@ function isWorkBlock(block: RichContentBlock | undefined): block is ExploringBlo
     || (block?.type === 'tool_call' && ['edit', 'delete', 'move'].includes(block.entry.kind ?? ''));
 }
 
-// Searchable text in render order; form replies are plain text rather than assistant markdown.
+// Searchable text in render order; form replies and messages added to the turn are plain text rather than assistant markdown.
 export function assistantMessageTexts(message: Message, markdownText: (source: string, index: number) => string): string[] {
-  if (message.contentBlocks?.length) return message.contentBlocks
-    .filter((block) => block.type === 'text' || block.type === 'elicitation_answer')
-    .map((block, index) => block.type === 'elicitation_answer' ? block.text : markdownText((block as TextBlock).text, index));
+  if (message.contentBlocks?.length) return message.contentBlocks.flatMap((block, index) =>
+    block.type === 'elicitation_answer' ? [block.text]
+      : block.type === 'steering_prompt' ? userMessageTexts(steeringPromptMessage(block))
+        : block.type === 'text' ? [markdownText(block.text, index)] : []);
   if (message.blocks?.length) {
     return message.blocks.filter((block) => !(block.type === 'image' && block.data)).map((block, index) => markdownText((block as any).text || '', index));
   }
@@ -73,7 +77,8 @@ export function assistantMessageImages(message: Message): string[] {
   if (message.contentBlocks?.length) return message.contentBlocks.flatMap((block) => isWorkBlock(block)
     ? workingBlockImages([block]).map(toolCallImageSrc)
     : block.type === 'image' ? [imageDataSrc((block as ImageBlock).data, (block as ImageBlock).mimeType)]
-      : block.type === 'text' ? markdownImages((block as TextBlock).text) : []);
+      : block.type === 'text' ? markdownImages((block as TextBlock).text)
+        : block.type === 'steering_prompt' ? userMessageImages(steeringPromptMessage(block)) : []);
   if (message.blocks?.length) return message.blocks.flatMap((block) => block.type === 'image' && block.data
     ? [imageDataSrc(block.data, block.mimeType)] : markdownImages((block as any).text || ''));
   return message.content ? markdownImages(message.content) : [];
@@ -108,6 +113,7 @@ export const AssistantMessage = memo(({
   promptNumber,
   isPromptBookmarked = false,
   onTogglePromptBookmark,
+  forceExpanded = false,
 }: AssistantMessageProps) => {
   const contentBlocks = message.contentBlocks?.length ? message.contentBlocks : message.blocks;
   const copyText = contentBlocks?.length
@@ -153,7 +159,7 @@ export const AssistantMessage = memo(({
               isActivePrompt={isActivePrompt} onImageClick={onImageClick} />
           ) : (
             <ContentBlockRenderer key={group.key} block={group.block} onImageClick={onImageClick}
-              streaming={isActivePrompt && groupIdx === groupedBlocks.length - 1} />
+              streaming={isActivePrompt && groupIdx === groupedBlocks.length - 1} forceExpanded={forceExpanded} />
           ))}
         </div>
       );

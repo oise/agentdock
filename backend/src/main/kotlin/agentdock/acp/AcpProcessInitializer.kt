@@ -29,6 +29,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlin.time.Duration.Companion.seconds
 
@@ -250,6 +251,9 @@ private suspend fun AcpClientService.initializeFreshProcessAttempt(
         sharedProcess.sessionDeleteAvailable = result.capabilities.sessionCapabilities.delete != null
         sharedProcess.sessionCloseAvailable = result.capabilities.sessionCapabilities.close != null
         sharedProcess.mcpHttpAvailable = result.capabilities.mcpCapabilities.http
+        // Advertised by the agents that implement the steering extension, outside the ACP capabilities.
+        val steering = (result._meta as? JsonObject)?.get("steering") as? JsonObject
+        sharedProcess.steeringSupported = (steering?.get("supported") as? JsonPrimitive)?.booleanOrNull == true
     } catch (error: Exception) {
         sharedProcess.stop()
         throw error

@@ -41,6 +41,7 @@ interface ChatInputControlsProps {
   additionalConfigOptions: ConfigOption[];
   approvalMode: ApprovalMode;
   isSending: boolean;
+  canSteer: boolean;
   hasSelectedAgent: boolean;
   isActive: boolean;
   contextTokensUsed?: number;
@@ -57,6 +58,7 @@ interface ChatInputControlsProps {
   onConfigOptionChange: (configId: string, value: string) => void;
   onApprovalModeChange: (mode: ApprovalMode) => void;
   onSend: () => void;
+  onQueue: () => void;
   onStop: () => void;
   scheduleEnabled?: boolean;
   onScheduleModeChange?: (enabled: boolean) => void;
@@ -79,6 +81,7 @@ export function ChatInputControls({
   additionalConfigOptions,
   approvalMode,
   isSending,
+  canSteer,
   hasSelectedAgent,
   isActive,
   contextTokensUsed,
@@ -95,12 +98,15 @@ export function ChatInputControls({
   onConfigOptionChange,
   onApprovalModeChange,
   onSend,
+  onQueue,
   onStop,
   scheduleEnabled = false,
   onScheduleModeChange,
   hasAttachments = false,
 }: ChatInputControlsProps) {
   const hasInput = !!inputValue.trim() || hasAttachments;
+  // A scheduled message still waits in the queue.
+  const steers = canSteer && !scheduleEnabled;
   const [rememberModelAndEffort, setRememberModelAndEffort] = useState(
     () => ACPBridge.getGlobalSettingsSnapshot()?.settings?.rememberModelAndEffort ?? false
   );
@@ -339,21 +345,25 @@ export function ChatInputControls({
 
         {isSending ? (
           <>
-          {hasInput && (
-            <Tooltip variant="minimal" content="Add to queue" className="h-full">
-              <button key="queue-button" type="button" onClick={onSend} aria-label="Add to queue"
+          {hasInput && (steers ? ['steer', 'queue'] as const : ['queue'] as const).map((action) => (
+            <Tooltip key={action} variant="minimal" content={action === 'steer' ? 'Steer' : 'Add to queue'} className="h-full">
+              <button key={`${action}-button`} type="button" onClick={action === 'steer' ? onSend : onQueue}
+                aria-label={action === 'steer' ? 'Steer' : 'Add to queue'}
                 className={`flex items-center h-full px-1.5 rounded appearance-none border-0 bg-background-secondary outline-none
                   text-ide-small focus-visible:bg-hover focus-visible:text-foreground
                   focus-visible:shadow-[0_0_0_1px_var(--ide-Button-default-focusColor)]
-                  hover:bg-hover hover:text-foreground text-foreground-secondary`}
+                  hover:bg-hover text-foreground`}
               >
                 <div className="flex items-center">
-                  <ListPlus size={16} className="block" strokeWidth={2} />
+                  {action === 'steer'
+                    ? <SendHorizontal size={15} className="block" strokeWidth={2} />
+                    // One pixel taller upwards: centred, it grows half a pixel each way, and the shift keeps its bottom.
+                    : <ListPlus size={17} className="block relative -top-[0.5px]" strokeWidth={2} />}
                   <span className="invisible w-0" aria-hidden="true">&nbsp;</span>
                 </div>
               </button>
             </Tooltip>
-          )}
+          ))}
           <Tooltip variant="minimal" content="Cancel" className="h-full">
             <button key="stop-button" type="button" onClick={onStop} aria-label="Cancel"
               className="flex items-center h-full px-1.5 rounded appearance-none border-0 bg-background-secondary
@@ -361,7 +371,7 @@ export function ChatInputControls({
                   focus-visible:shadow-[0_0_0_1px_var(--ide-Button-default-focusColor)]"
             >
               <div className="flex items-center">
-                <Square size={15} className="relative -top-px" aria-hidden="true" />
+                <Square size={15} aria-hidden="true" />
                 <span className="invisible w-0" aria-hidden="true">&nbsp;</span>
               </div>
             </button>
@@ -374,7 +384,7 @@ export function ChatInputControls({
                 text-ide-small focus-visible:bg-hover focus-visible:text-foreground
                 focus-visible:shadow-[0_0_0_1px_var(--ide-Button-default-focusColor)]
                 hover:bg-hover disabled:pointer-events-none hover:text-foreground
-                ${hasInput ? 'text-foreground-secondary' : 'text-[var(--ide-Label-disabledForeground)]'}`}
+                ${hasInput ? 'text-foreground' : 'text-[var(--ide-Label-disabledForeground)]'}`}
             >
               <div className="flex items-center">
                 <SendHorizontal size={15} className="block" strokeWidth={2} />

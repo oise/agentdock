@@ -218,6 +218,7 @@ private fun AcpBridge.buildAdapterPayload(
         loginStatusSupported = loginStatusSupported != false,
         loggedIn = service.loginStatusStates[info.id],
         logoutAvailable = logoutAvailable,
+        steeringSupported = service.activeProcesses[info.id]?.steeringSupported == true,
         initializing = isInitializing,
         initializationDetail = initializationDetail,
         initializationError = initError,

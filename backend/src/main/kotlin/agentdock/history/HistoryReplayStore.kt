@@ -1,5 +1,6 @@
 package agentdock.history
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import agentdock.utils.atomicWriteText
@@ -159,6 +160,13 @@ internal object HistoryReplayStore {
     private fun writeSearchText(file: File, data: ConversationReplayData?, notes: ConversationNotesData? = null) {
         val messages = data?.sessions.orEmpty().flatMap { session ->
             session.prompts.flatMap { prompt -> prompt.blocks + prompt.events }
+        }.flatMap { block ->
+            // A message the user added to the running turn holds the blocks of a prompt.
+            if ((block["type"] as? JsonPrimitive)?.content == "steering_prompt") {
+                (block["blocks"] as? JsonArray)?.filterIsInstance<JsonObject>().orEmpty()
+            } else {
+                listOf(block)
+            }
         }.mapNotNull { block ->
             val type = (block["type"] as? JsonPrimitive)?.content
             if (type != "text" && type != "elicitation_answer") return@mapNotNull null

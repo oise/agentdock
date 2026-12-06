@@ -5,12 +5,20 @@ import com.agentclientprotocol.model.ContentBlock
 import com.agentclientprotocol.model.PermissionOptionId
 import com.agentclientprotocol.model.RequestPermissionOutcome
 import com.agentclientprotocol.model.RequestPermissionResponse
+import com.agentclientprotocol.rpc.ACPJson
+import com.agentclientprotocol.rpc.MethodName
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
 import agentdock.systeminstructions.SystemInstructionsStore
 import kotlin.time.Duration.Companion.seconds
 
@@ -93,6 +101,28 @@ internal fun AcpClientService.prompt(chatId: String, blocks: List<ContentBlock>)
             context.statusRef.set(AcpClientService.Status.Ready)
         }
     }
+}
+
+/**
+ * Adds [blocks] to the turn the agent is running, through the `_session/steering` extension.
+ * Returns false when the agent did not take them: no turn was running, so they need a prompt of their own.
+ */
+internal suspend fun AcpClientService.steer(chatId: String, blocks: List<ContentBlock>): Boolean {
+    val context = sessions[chatId] ?: return false
+    // A cancelled turn is still running until the agent ends it, but its output is ignored.
+    if (context.statusRef.get() != AcpClientService.Status.Prompting || context.ignoreUpdatesUntilPrompt) return false
+    val protocol = context.sharedProcess?.protocol ?: return false
+    val sessionId = context.sessionIdRef.get() ?: return false
+    val response = protocol.sendRequestRaw(
+        MethodName("_session/steering"),
+        buildJsonObject {
+            put("sessionId", sessionId)
+            put("prompt", ACPJson.encodeToJsonElement(ListSerializer(ContentBlock.serializer()), blocks))
+            // Without it, an agent whose turn has just ended starts one the client does not know of.
+            put("_meta", buildJsonObject { put("steering", buildJsonObject { put("idleBehavior", "promptRequired") }) })
+        }
+    )
+    return ((response as? JsonObject)?.get("outcome") as? JsonPrimitive)?.contentOrNull == "injected"
 }
 
 internal suspend fun AcpClientService.cancel(chatId: String) {

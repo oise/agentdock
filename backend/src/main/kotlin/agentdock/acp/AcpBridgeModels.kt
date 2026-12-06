@@ -70,6 +70,7 @@ internal data class AdapterPayload(
     val loginStatusSupported: Boolean = false,
     val loggedIn: Boolean? = null,
     val logoutAvailable: Boolean,
+    val steeringSupported: Boolean = false,
     val initializing: Boolean,
     val initializationDetail: String,
     val initializationError: String,

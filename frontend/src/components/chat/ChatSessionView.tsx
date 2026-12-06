@@ -137,6 +137,7 @@ export default function ChatSessionView({
     queueError,
     status,
     isSending,
+    canSteer,
     isHistoryReplaying,
     queuedPrompts,
     removeQueuedPrompt,
@@ -160,6 +161,7 @@ export default function ChatSessionView({
     permissionRequest,
     elicitationRequest,
     handleSend,
+    handleQueue,
     handleStop,
     handlePermissionDecision,
     hasSelectedAgent,
@@ -418,7 +420,7 @@ export default function ChatSessionView({
             onEdit={editQueuedPrompt}
             onReorder={reorderQueuedPrompt}
             onSendNow={sendQueuedPromptNow}
-            sendNowCancelsCurrent={status === 'prompting' && isSending}
+            sendNowCancelsCurrent={status === 'prompting' && isSending && !canSteer}
           />
         )}
 
@@ -442,11 +444,13 @@ export default function ChatSessionView({
             composerLoadRevision={composerLoadRevision}
             onInputChange={setInputValue}
             onSend={handleSend}
+            onQueue={handleQueue}
             scheduleEnabled={scheduleEnabled}
             onScheduleModeChange={setScheduleMode}
             queueError={queueError}
             onStop={handleStop}
             isSending={isSending}
+            canSteer={canSteer}
 
             agentOptions={agentOptions}
             selectedAgentId={selectedAgentId}

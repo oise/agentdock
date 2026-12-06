@@ -3,6 +3,7 @@ import { RichContentBlock } from '../../../types/chat';
 import { SubAgentBlock } from './SubAgentBlock';
 import { PlanBlockComponent } from './PlanBlock';
 import { MarkdownMessage } from '../MarkdownMessage';
+import { UserPromptBubble, steeringPromptMessage } from '../UserMessage';
 import { imageDataSrc } from '../../../utils/toolCallImages';
 
 interface Props {
@@ -10,9 +11,11 @@ interface Props {
   onImageClick?: (src: string) => void;
   // The agent is still sending the block.
   streaming?: boolean;
+  // Expands a message the user added to the turn.
+  forceExpanded?: boolean;
 }
 
-export const ContentBlockRenderer: React.FC<Props> = ({ block, onImageClick, streaming = false }) => {
+export const ContentBlockRenderer: React.FC<Props> = ({ block, onImageClick, streaming = false, forceExpanded = false }) => {
   switch (block.type) {
     case 'elicitation_answer':
       return <div className="my-4 ml-auto w-fit max-w-full rounded-[12px] bg-[var(--user-message-bg)] px-4 pt-3 pb-4 text-foreground">
@@ -21,6 +24,11 @@ export const ContentBlockRenderer: React.FC<Props> = ({ block, onImageClick, str
             {index > 0 && '\n\n'}<span className="text-foreground-secondary">{question}</span>{'\n'}{answer}
           </React.Fragment>) : block.text}
         </div>
+      </div>;
+    case 'steering_prompt':
+      return <div className="mt-4 flex flex-col">
+        <UserPromptBubble message={steeringPromptMessage(block)} onImageClick={onImageClick ?? (() => {})}
+          forceExpanded={forceExpanded} />
       </div>;
     case 'text':
       return <MarkdownMessage content={block.text} enableCodeCopy searchable streaming={streaming} />;

@@ -18,11 +18,13 @@ function ChatInput(props: ChatInputProps) {
     composerLoadRevision = 0,
     onInputChange,
     onSend,
+    onQueue,
     scheduleEnabled = false,
     onScheduleModeChange,
     queueError,
     onStop,
     isSending,
+    canSteer = false,
     agentOptions,
     selectedAgentId,
     onAgentChange,
@@ -146,6 +148,7 @@ function ChatInput(props: ChatInputProps) {
             additionalConfigOptions={additionalConfigOptions}
             approvalMode={approvalMode}
             isSending={isSending}
+            canSteer={canSteer}
             hasSelectedAgent={hasSelectedAgent}
             isActive={isActive}
             contextTokensUsed={contextTokensUsed}
@@ -167,6 +170,7 @@ function ChatInput(props: ChatInputProps) {
             onConfigOptionChange={onConfigOptionChange}
             onApprovalModeChange={onApprovalModeChange}
             onSend={onSend}
+            onQueue={onQueue}
             scheduleEnabled={scheduleEnabled}
             onScheduleModeChange={onScheduleModeChange}
             hasAttachments={attachments.length > 0}

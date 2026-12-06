@@ -78,6 +78,7 @@ function assistantBlockHtml(block: RichContentBlock): string {
       ? block.answers.map(({ question, answer }) => `<span class="question">${escapeHtml(question)}</span>\n${escapeHtml(answer)}`)
         .join('\n\n')
       : escapeHtml(block.text));
+    case 'steering_prompt': return userContentHtml(block.blocks);
     case 'plan': return planHtml(block);
     case 'image': return block.data ? imageHtml(imageDataSrc(block.data, block.mimeType)) : '';
     default: return '';

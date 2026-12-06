@@ -49,6 +49,8 @@ export interface CodeReferenceBlock {
 }
 /** Text the user selected in an assistant response and quoted in the prompt. */
 export interface QuoteBlock { type: 'quote'; quote: string; }
+/** A message the user added to the turn the agent was running: the blocks the composer sent. */
+export interface SteeringPromptBlock { type: 'steering_prompt'; blocks: RichContentBlock[]; }
 
 export interface ToolCallEntry {
   toolCallId: string;
@@ -72,7 +74,7 @@ export interface PlanEntry {
 
 export interface PlanBlock { type: 'plan'; entries: PlanEntry[]; isReplay?: boolean; }
 
-export type RichContentBlock = TextBlock | ElicitationAnswerBlock | ImageBlock | AudioBlock | VideoBlock | FileBlock | CodeReferenceBlock | QuoteBlock | ExploringBlock | ToolCallBlock | PlanBlock;
+export type RichContentBlock = TextBlock | ElicitationAnswerBlock | SteeringPromptBlock | ImageBlock | AudioBlock | VideoBlock | FileBlock | CodeReferenceBlock | QuoteBlock | ExploringBlock | ToolCallBlock | PlanBlock;
 
 export interface MessageConfigOption {
   id: string;
@@ -180,6 +182,8 @@ export interface AgentOption {
   loginStatusSupported?: boolean;
   loggedIn?: boolean | null;
   logoutAvailable?: boolean;
+  /** The agent takes a message into the turn it is running. */
+  steeringSupported?: boolean;
   initializing?: boolean;
   initializationDetail?: string;
   initializationError?: string;
@@ -319,9 +323,10 @@ export interface HistorySessionMeta {
 export interface ContentChunk {
   chatId: string;
   role: 'user' | 'assistant';
-  type: 'text' | 'elicitation_answer' | 'thinking' | 'image' | 'audio' | 'video' | 'file' | 'code_ref' | 'quote' | 'tool_call' | 'tool_call_update' | 'plan' | 'prompt_done';
+  type: 'text' | 'elicitation_answer' | 'steering_prompt' | 'thinking' | 'image' | 'audio' | 'video' | 'file' | 'code_ref' | 'quote' | 'tool_call' | 'tool_call_update' | 'plan' | 'prompt_done';
   text?: string;
   answers?: ElicitationAnswer[];
+  blocks?: RichContentBlock[];
   quote?: string;
   data?: string;
   storedImage?: string;
@@ -354,6 +359,7 @@ export interface ReplayContentBlock {
   type?: string;
   text?: string;
   answers?: ElicitationAnswer[];
+  blocks?: RichContentBlock[];
   quote?: string;
   data?: string;
   storedImage?: string;
@@ -534,7 +540,7 @@ export interface ConversationTranscriptSavedPayload {
 export interface BridgeOperationResultPayload {
   requestId: string;
   chatId: string;
-  operation: 'start_agent' | 'send_prompt' | 'cancel_prompt' | 'respond_elicitation';
+  operation: 'start_agent' | 'send_prompt' | 'steer_prompt' | 'cancel_prompt' | 'respond_elicitation';
   ok: boolean;
   error?: string;
 }
@@ -673,6 +679,7 @@ declare global {
       content: ElicitationContent | undefined,
       requestId: string
     ) => void;
+    __steerPrompt?: (conversationId: string, message: string, requestId?: string) => void;
     __cancelPrompt?: (conversationId: string, requestId?: string) => void;
     __stopAgent?: (conversationId: string) => void;
     __downloadAgent?: (adapterId: string) => void;

@@ -18,9 +18,9 @@ import java.util.Base64
  * only when it shows it.
  *
  * Each image is an image file in its conversation's images directory, named by the SHA-256 of its
- * bytes. In the prompt's blocks or the tool call's content the image keeps its other fields, and
- * [STORED_IMAGE_KEY], `<conversation id>/<file name>`, replaces its `data`. An image of another
- * type, or whose data is not base64, stays in the data.
+ * bytes. In the blocks of the prompt or of a message added to its turn, or in the tool call's
+ * content, the image keeps its other fields, and [STORED_IMAGE_KEY], `<conversation id>/<file name>`,
+ * replaces its `data`. An image of another type, or whose data is not base64, stays in the data.
  */
 internal object HistoryImageStore {
     const val STORED_IMAGE_KEY = "storedImage"
@@ -57,11 +57,21 @@ internal object HistoryImageStore {
             return JsonObject(image - "data" + (STORED_IMAGE_KEY to JsonPrimitive("$conversationId/$name")))
         }
 
+        fun storeBlockImages(blocks: List<JsonObject>) = blocks.map { block -> if (type(block) == "image") storeImage(block) else block }
+
         val stored = data.copy(sessions = data.sessions.map { session ->
             session.copy(prompts = session.prompts.map { prompt ->
                 prompt.copy(
-                    blocks = prompt.blocks.map { block -> if (type(block) == "image") storeImage(block) else block },
-                    events = prompt.events.map { event -> storeToolCallImages(event, ::storeImage) }
+                    blocks = storeBlockImages(prompt.blocks),
+                    events = prompt.events.map { event ->
+                        // A message the user added to the running turn keeps the blocks the composer sent.
+                        val steeringBlocks = (event["blocks"] as? JsonArray)?.takeIf { type(event) == "steering_prompt" }
+                        if (steeringBlocks != null) {
+                            JsonObject(event + ("blocks" to JsonArray(storeBlockImages(steeringBlocks.filterIsInstance<JsonObject>()))))
+                        } else {
+                            storeToolCallImages(event, ::storeImage)
+                        }
+                    }
                 )
             })
         })

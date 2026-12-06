@@ -19,6 +19,7 @@ import {
 const ASSISTANT_EVENT_TYPES = new Set([
   'text',
   'elicitation_answer',
+  'steering_prompt',
   'thinking',
   'image',
   'audio',
@@ -87,6 +88,8 @@ function replayAssistantChunks(prompt: ReplayPromptEntry, promptKey: string): Co
       type: type as ContentChunk['type'],
       text: event.text,
       answers: event.answers,
+      // Like the prompt's images, a stored image comes without data.
+      blocks: event.blocks?.map((block) => block.type === 'image' ? { ...block, data: block.data || '' } : block),
       data: event.data,
       path: event.path,
       name: event.name,

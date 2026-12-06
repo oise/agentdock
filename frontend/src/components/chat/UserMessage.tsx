@@ -1,5 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, memo } from 'react';
-import { Message, RichContentBlock, TextBlock, ImageBlock, FileBlock, CodeReferenceBlock } from '../../types/chat';
+import { Message, RichContentBlock, TextBlock, ImageBlock, FileBlock, CodeReferenceBlock, SteeringPromptBlock } from '../../types/chat';
+import { plainTextFromBlocks } from '../../hooks/chatSession/messageBasics';
 import { Check, ChevronDown, ChevronUp, Copy } from 'lucide-react';
 import { AttachmentItem } from './shared/AttachmentItem';
 import { CodeReferenceChip, ImageChip, QuoteChip } from './shared/ReferenceChip';
@@ -10,13 +11,16 @@ import { copyPrompt } from '../../utils/promptClipboard';
 import { imageDataSrc } from '../../utils/toolCallImages';
 import { storedImageUrl } from '../../utils/imageUrls';
 
-interface UserMessageProps {
+interface UserPromptBubbleProps {
   message: Message;
   onImageClick: (src: string) => void;
   promptNumber?: number;
-  onElementChange?: (id: string, element: HTMLDivElement | null) => void;
   // Expands a long prompt that holds the current search match.
   forceExpanded?: boolean;
+}
+
+interface UserMessageProps extends UserPromptBubbleProps {
+  onElementChange?: (id: string, element: HTMLDivElement | null) => void;
 }
 
 export function formatPromptTime(timestamp?: number): string | null {
@@ -98,6 +102,18 @@ function inlineParts(text: string): string[] {
   return text.split(INLINE_BLOCK);
 }
 
+const steeringPromptMessages = new WeakMap<SteeringPromptBlock, Message>();
+
+/** A message the user added to a running turn, as the prompt message its blocks make; the same for the same block. */
+export function steeringPromptMessage(block: SteeringPromptBlock): Message {
+  let message = steeringPromptMessages.get(block);
+  if (!message) {
+    message = { id: '', role: 'user', content: plainTextFromBlocks(block.blocks), blocks: block.blocks };
+    steeringPromptMessages.set(block, message);
+  }
+  return message;
+}
+
 // Text in render order, which the chat search covers.
 export function userMessageTexts(message: Message): string[] {
   const texts: string[] = [];
@@ -123,7 +139,14 @@ export function userMessageImages(message: Message): string[] {
   });
 }
 
-export const UserMessage = memo(({ message, onImageClick, promptNumber, onElementChange, forceExpanded = false }: UserMessageProps) => {
+export const UserMessage = memo(({ message, onElementChange, ...bubble }: UserMessageProps) => (
+  <div ref={(element) => onElementChange?.(message.id, element)} data-message-id={message.id} className="flex flex-col">
+    <UserPromptBubble message={message} {...bubble} />
+  </div>
+));
+
+/** The prompt's bubble with its details; also shows a message the user added to a running turn. */
+export const UserPromptBubble = memo(({ message, onImageClick, promptNumber, forceExpanded = false }: UserPromptBubbleProps) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isLargeContent, setIsLargeContent] = useState(false);
   const [contentHeight, setContentHeight] = useState<number | undefined>(undefined);
@@ -257,68 +280,66 @@ export const UserMessage = memo(({ message, onImageClick, promptNumber, onElemen
   };
 
   return (
-    <div ref={(element) => onElementChange?.(message.id, element)} data-message-id={message.id} className="flex flex-col">
-      <div className="group relative ml-auto flex max-w-[80%] flex-col items-end">
-        <div className="user-message-bubble bg-accent rounded-[12px] group max-w-full px-4 pt-3 pb-4 text-foreground"
-          style={{backgroundColor: 'var(--user-message-bg)',}}
-        >
-          <div>
-            <div className="relative brightness-[110%]">
-              <div ref={contentRef}
-                className={`break-words overflow-hidden transition-[max-height] duration-300 ease-in-out ${
-                  isLargeContent && !isExpanded
-                    ? '[mask-image:linear-gradient(to_bottom,black_calc(100%-64px),transparent)] [-webkit-mask-image:linear-gradient(to_bottom,black_calc(100%-64px),transparent)]'
-                    : ''
-                }`}
-                style={{
-                  maxHeight: !isLargeContent
-                    ? 'none'
-                    : isExpanded
-                      ? (contentHeight !== undefined ? `${contentHeight}px` : 'none')
-                      : '220px',
-                }}
-              >
-                {renderContent()}
-              </div>
-            </div>
-
-            {renderTrailingAttachments()}
-
-            {showCollapseToggle && (
-              <div className="mt-2 flex">
-                <button type="button" onClick={toggleExpanded}
-                  className="inline-flex items-center gap-1 text-xs text-foreground hover:underline
-                    focus-visible:rounded-[4px] focus-visible:shadow-[0_0_0_1px_var(--ide-Button-default-focusColor)] focus-visible:outline-none"
-                >
-                  {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                  <span>{isExpanded ? 'Show less' : 'Show more'}</span>
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* The text is dimmed through its colour, not opacity, so the copy button can brighten to full foreground on hover. */}
-        {/* The App root sets --user-message-details-opacity to 0 when the details are shown only on hover. */}
-        <div className="flex items-center pr-2 pt-2 pb-2.5 gap-2 text-xs
-          text-[color-mix(in_srgb,var(--ide-Label-foreground),transparent_20%)]
-          opacity-[var(--user-message-details-opacity,1)] transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-          {promptNumber !== undefined && <span>{`#${promptNumber}`}</span>}
-          {promptNumber !== undefined && formattedTime && <span aria-hidden="true">•</span>}
-          {formattedTime && <span>{formattedTime}</span>}
-          {(promptNumber !== undefined || formattedTime) && <span aria-hidden="true">•</span>}
-          <Tooltip variant="minimal" content={copied ? 'Copied' : 'Copy prompt'}>
-            <button
-              type="button" onClick={handleCopy}
-              aria-label={copied ? 'Prompt copied' : 'Copy prompt'}
-              className="inline-flex items-center rounded-[4px] hover:text-foreground focus:outline-none
-                focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--ide-Button-default-focusColor)]
-                focus-visible:outline-offset-2 relative top-px"
+    <div className="group relative ml-auto flex max-w-[80%] flex-col items-end">
+      <div className="user-message-bubble bg-accent rounded-[12px] group max-w-full px-4 pt-3 pb-4 text-foreground"
+        style={{backgroundColor: 'var(--user-message-bg)',}}
+      >
+        <div>
+          <div className="relative brightness-[110%]">
+            <div ref={contentRef}
+              className={`break-words overflow-hidden transition-[max-height] duration-300 ease-in-out ${
+                isLargeContent && !isExpanded
+                  ? '[mask-image:linear-gradient(to_bottom,black_calc(100%-64px),transparent)] [-webkit-mask-image:linear-gradient(to_bottom,black_calc(100%-64px),transparent)]'
+                  : ''
+              }`}
+              style={{
+                maxHeight: !isLargeContent
+                  ? 'none'
+                  : isExpanded
+                    ? (contentHeight !== undefined ? `${contentHeight}px` : 'none')
+                    : '220px',
+              }}
             >
-              {copied ? <Check size={12} /> : <Copy size={12} />}
-            </button>
-          </Tooltip>
+              {renderContent()}
+            </div>
+          </div>
+
+          {renderTrailingAttachments()}
+
+          {showCollapseToggle && (
+            <div className="mt-2 flex">
+              <button type="button" onClick={toggleExpanded}
+                className="inline-flex items-center gap-1 text-xs text-foreground hover:underline
+                  focus-visible:rounded-[4px] focus-visible:shadow-[0_0_0_1px_var(--ide-Button-default-focusColor)] focus-visible:outline-none"
+              >
+                {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                <span>{isExpanded ? 'Show less' : 'Show more'}</span>
+              </button>
+            </div>
+          )}
         </div>
+      </div>
+
+      {/* The text is dimmed through its colour, not opacity, so the copy button can brighten to full foreground on hover. */}
+      {/* The App root sets --user-message-details-opacity to 0 when the details are shown only on hover. */}
+      <div className="flex items-center pr-2 pt-2 pb-2.5 gap-2 text-xs
+        text-[color-mix(in_srgb,var(--ide-Label-foreground),transparent_20%)]
+        opacity-[var(--user-message-details-opacity,1)] transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+        {promptNumber !== undefined && <span>{`#${promptNumber}`}</span>}
+        {promptNumber !== undefined && formattedTime && <span aria-hidden="true">•</span>}
+        {formattedTime && <span>{formattedTime}</span>}
+        {(promptNumber !== undefined || formattedTime) && <span aria-hidden="true">•</span>}
+        <Tooltip variant="minimal" content={copied ? 'Copied' : 'Copy prompt'}>
+          <button
+            type="button" onClick={handleCopy}
+            aria-label={copied ? 'Prompt copied' : 'Copy prompt'}
+            className="inline-flex items-center rounded-[4px] hover:text-foreground focus:outline-none
+              focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--ide-Button-default-focusColor)]
+              focus-visible:outline-offset-2 relative top-px"
+          >
+            {copied ? <Check size={12} /> : <Copy size={12} />}
+          </button>
+        </Tooltip>
       </div>
     </div>
   );

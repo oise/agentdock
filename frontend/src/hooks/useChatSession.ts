@@ -725,6 +725,14 @@ export function useChatSession({
     && !isHistoryReplaying
     && !pendingPromptRef.current;
 
+  // Sending adds a message to the turn the agent is running instead of queueing it.
+  const canSteer = status === 'prompting' && !pendingPromptRef.current && !!selectedAgent?.steeringSupported;
+
+  const steerActivePrompt = useCallback(
+    (prompt: QueuePromptDraft) => ACPBridge.steerPrompt(conversationId, JSON.stringify(prompt.blocks)),
+    [conversationId],
+  );
+
   const handleDrainQueuedPrompt = useCallback((prompt: QueuePromptDraft) => {
     const outgoingBlocks = pendingHandoffRef.current
       ? prependHandoffContext(prompt.blocks, pendingHandoffRef.current.text, pendingHandoffRef.current.sourceConversationTitle)
@@ -749,6 +757,7 @@ export function useChatSession({
   const {
     queuedPrompts,
     enqueuePrompt,
+    steerPrompt,
     clearQueue,
     removeQueuedPrompt,
     takeQueuedPrompt,
@@ -757,8 +766,10 @@ export function useChatSession({
   } = usePromptQueue({
     canDrain: canDrainQueuedPrompts,
     canPreempt: canPreemptQueuedPrompts,
+    canSteer,
     onDrain: handleDrainQueuedPrompt,
     onPreempt: preemptActivePromptForQueue,
+    onSteer: steerActivePrompt,
     initialItems: restoredState?.queuedPrompts,
   });
 
@@ -826,7 +837,8 @@ export function useChatSession({
     setScheduledAt(enabled ? new Date().setSeconds(0, 0) : undefined);
   }, []);
 
-  const handleSend = useCallback(() => {
+  /** Without [queue], an unscheduled message goes into the running turn when the agent takes it. */
+  const submitPrompt = useCallback((queue: boolean) => {
     const time = scheduleEnabled && scheduledAt !== undefined && scheduledAt > Date.now() ? scheduledAt : undefined;
     const text = inputValue.trim();
     if (!text && attachments.length === 0) return;
@@ -844,7 +856,9 @@ export function useChatSession({
       attachments,
       scheduledAt: time,
     };
-    if (time !== undefined || isSending || status === 'prompting') {
+    if (!queue && !scheduleEnabled && canSteer) {
+      steerPrompt(draft);
+    } else if (time !== undefined || isSending || status === 'prompting') {
       if (!enqueuePrompt(draft)) {
         setQueueError('The queue is full. Remove a message before adding another.');
         return;
@@ -857,7 +871,10 @@ export function useChatSession({
     setAttachments([]);
     setScheduledAt(scheduleEnabled ? new Date().setSeconds(0, 0) : undefined);
     if (scheduleEnabled) setScheduleDraftRevision((revision) => revision + 1);
-  }, [adapterDisplayName, attachments, configValues, enqueuePrompt, handleDrainQueuedPrompt, inputValue, isSending, scheduleEnabled, scheduledAt, selectedAgentId, selectedConfigOptions, status]);
+  }, [adapterDisplayName, attachments, canSteer, configValues, enqueuePrompt, handleDrainQueuedPrompt, inputValue, isSending, scheduleEnabled, scheduledAt, selectedAgentId, selectedConfigOptions, status, steerPrompt]);
+
+  const handleSend = useCallback(() => submitPrompt(false), [submitPrompt]);
+  const handleQueue = useCallback(() => submitPrompt(true), [submitPrompt]);
 
   const liveMessagesRef = useRef(liveMessages);
   liveMessagesRef.current = liveMessages;
@@ -932,6 +949,7 @@ export function useChatSession({
     composerLoadRevision,
     status,
     isSending,
+    canSteer,
     isHistoryReplaying,
     queuedPrompts,
     removeQueuedPrompt,
@@ -955,6 +973,7 @@ export function useChatSession({
     permissionRequest,
     elicitationRequest,
     handleSend,
+    handleQueue,
     handleStop,
     handlePermissionDecision,
     hasSelectedAgent: !!resolvedSelectedAgent,

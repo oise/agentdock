@@ -236,6 +236,8 @@ function normalizeAssistantBlock(block: RichContentBlock): string[] {
   switch (block.type) {
     case 'elicitation_answer':
       return [`[User answer]\n${block.text}\n[/User answer]`];
+    case 'steering_prompt':
+      return [`[User message]\n${block.blocks.flatMap(normalizeUserBlock).join('\n')}\n[/User message]`];
     case 'text':
       return [block.text || ''];
     case 'plan':

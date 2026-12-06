@@ -44,6 +44,9 @@ internal object BridgeScripts {
             window.__sendPrompt = function(chatId, message, requestId, forkBase, adapterId, configValues) {
                 invoke('sendPrompt', JSON.stringify({ requestId: (requestId || ''), chatId: chatId, text: message, forkBase: forkBase || null, adapterId: (adapterId || ''), configValues: (configValues || {}) }));
             };
+            window.__steerPrompt = function(chatId, message, requestId) {
+                invoke('steerPrompt', JSON.stringify({ requestId: (requestId || ''), chatId: chatId, text: message }));
+            };
             window.__cancelPrompt = function(chatId, requestId) {
                 invoke('cancelPrompt', JSON.stringify({ requestId: (requestId || ''), chatId: chatId }));
             };

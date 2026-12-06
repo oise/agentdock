@@ -83,7 +83,8 @@ function awaitBridgeResponse<P extends { requestId: string }>(
   requestId: string,
   invoke: () => void,
   options: {
-    timeoutMs: number;
+    /** `null` waits until the backend answers. */
+    timeoutMs: number | null;
     timeoutMessage: string;
     /** Returns the rejection message for a failed response. */
     failure?: (payload: P) => string | undefined;
@@ -92,7 +93,7 @@ function awaitBridgeResponse<P extends { requestId: string }>(
 ): Promise<P> {
   return new Promise((resolve, reject) => {
     let cleanup = () => {};
-    const timeout = window.setTimeout(() => {
+    const timeout = options.timeoutMs === null ? undefined : window.setTimeout(() => {
       options.onTimeout?.();
       cleanup();
       reject(new Error(options.timeoutMessage));
@@ -124,7 +125,7 @@ function awaitBridgeResponse<P extends { requestId: string }>(
 async function awaitBridgeOperation(
   operation: BridgeOperationResultPayload['operation'],
   invoke: (requestId: string) => void,
-  timeoutMs = BRIDGE_OPERATION_TIMEOUT_MS,
+  timeoutMs: number | null = BRIDGE_OPERATION_TIMEOUT_MS,
 ): Promise<void> {
   const requestId = nextBridgeRequestId(operation);
   await awaitBridgeResponse(ACPBridge.onBridgeOperationResult, requestId, () => invoke(requestId), {
@@ -449,6 +450,21 @@ export const ACPBridge = {
     return awaitBridgeOperation('send_prompt', (requestId) => {
       window.__sendPrompt?.(conversationId, message, requestId, forkBase, adapterId, configValues);
     });
+  },
+
+  /** Adds a message to the turn the agent is running; rejects when the agent did not take it. */
+  steerPrompt: (conversationId: string, message: string) => {
+    if (typeof window.__steerPrompt !== 'function') {
+      return Promise.reject(new Error('Steer prompt bridge is not available.'));
+    }
+    return awaitBridgeOperation(
+      'steer_prompt',
+      (requestId) => {
+        window.__steerPrompt?.(conversationId, message, requestId);
+      },
+      // A message the agent takes after a timeout would also be sent again as a prompt.
+      null,
+    );
   },
 
   cancelPrompt: (conversationId: string) => {

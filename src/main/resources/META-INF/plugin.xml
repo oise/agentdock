@@ -38,9 +38,11 @@
             <li>Find, reopen, rename, group, and archive saved chats, or delete them individually or in bulk.</li>
             <li>Switch agents within a chat while preserving context.</li>
             <li>Fork chats from any point.</li>
+            <li>Add notes and bookmarks to chats, which agents can also manage via MCP.</li>
             <li>Configure MCP servers for additional tools and resources.</li>
             <li>Save and insert reusable prompts.</li>
             <li>Queue prompts while an agent is working and schedule them to be sent at a chosen time.</li>
+            <li>Steer a running prompt for agents that support it.</li>
             <li>Manage system instructions for agent sessions.</li>
             <li>Generate Git commit messages from current changes.</li>
         </ul>
@@ -54,9 +56,16 @@
 
     <change-notes><![CDATA[
         <ul>
-            <li>Switched Google Antigravity integration to the Antigravity CLI's built-in ACP mode.</li>
-            <li>Optimized chat history storage.</li>
-            <li>Minor bug fixes.</li>
+            <li>Added steering of a running prompt for agents that support it.</li>
+            <li>Added chat bookmarks.</li>
+            <li>Added a built-in MCP server for managing chat bookmarks.</li>
+            <li>Added chat notes.</li>
+            <li>Added chat activity statistics with improved navigation through chat history.</li>
+            <li>Added navigation between images in a chat.</li>
+            <li>Improved Google Antigravity quota usage display.</li>
+            <li>Reworked chat image loading in the IDE and browser access.</li>
+            <li>Fixed probe sessions failing when using Docker.</li>
+            <li>UI refinements and minor bug fixes.</li>
         </ul>
     ]]></change-notes>
 

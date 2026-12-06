@@ -38,9 +38,11 @@ Any other ACP-compatible agent can be added through the custom configuration opt
 - Find, reopen, rename, group, and archive saved chats, or delete them individually or in bulk.
 - Switch agents within a chat while preserving context.
 - Fork chats from any point.
+- Add notes and bookmarks to chats, which agents can also manage via MCP.
 - Configure MCP servers for additional tools and resources.
 - Save and insert reusable prompts.
 - Queue prompts while an agent is working and schedule them to be sent at a chosen time.
+- Steer a running prompt for agents that support it.
 - Manage system instructions for agent sessions.
 - Generate Git commit messages from current changes.
 
